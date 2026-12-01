@@ -7,7 +7,7 @@ idea?"* and get back what the founders who were interviewed actually did, with a
 to the exact minute of the video where they tell it.
 
 > **Status: work in progress.** The ingestion pipeline (video → transcript → LLM
-> segmentation → validation) works; chunking, embeddings, the vector store and the query
+> segmentation → validation → chunks) works; embeddings, the vector store and the query
 > frontend are next. See [Roadmap](#roadmap).
 
 ## How it works
@@ -22,8 +22,8 @@ YouTube URL
   → one LLM call per episode: thematic units, speakers,
     summaries, tags, questions each unit answers        segments/<id>.json     ✅ done
   → validate the segmentation, one retry with the errors                       ✅ done
-  → build chunks, timestamps, contextual headers                               🚧 next
-  → embeddings (BGE-M3: dense + sparse + multi-vector)                         ⏳ planned
+  → build chunks, timestamps, contextual headers       chunks/<id>.json       ✅ done
+  → embeddings (BGE-M3: dense + sparse + multi-vector)                         🚧 next
   → Qdrant                                                                     ⏳ planned
   → API + web frontend for questions                                           ⏳ planned
 ```
@@ -45,7 +45,7 @@ said. The full design is in [`docs/llm-ingestion.md`](docs/llm-ingestion.md).
 | Ingestion, step 2 | LLM segmentation with a JSON schema, cached on disk, two providers | ✅ Done |
 | Diarization quality | Check whether pyannote's exclusive diarization fixes misattributed interjections ([notebook](notebooks/h1_diarization_check.ipynb)); closed, the pipeline keeps the current diarization | ✅ Closed |
 | Ingestion, step 3 | Deterministic validation of the segmentation, one retry with the errors, fallback marking | ✅ Done |
-| Ingestion, steps 4–6 | Chunk building, timestamps, contextual headers | ⏳ Planned |
+| Ingestion, steps 4–6 | Chunk building, timestamps, contextual headers | ✅ Done |
 | Indexing | BGE-M3 embeddings into Qdrant (`docker-compose.yml` is ready) | ⏳ Planned |
 | Querying | Retrieval + answer generation, evaluation on a golden set | ⏳ Planned |
 | Interface | API and web frontend | ⏳ Planned |
@@ -58,10 +58,10 @@ the pipeline logic:
 
 ```
 startup_interviews_rag/
-├── domain/          pure logic: turn building, numbering, segmentation prompt, schema and validation
+├── domain/          pure logic: turn building, numbering, segmentation prompt, schema, validation, chunks
 ├── application/
 │   ├── ports/       abstract classes the use cases depend on
-│   └── use_cases/   PrepareLLMInput, SegmentEpisode, RenderScript
+│   └── use_cases/   PrepareLLMInput, SegmentEpisode, BuildChunks, RenderScript
 ├── infrastructure/  adapters: WhisperX, yt-dlp, Anthropic, OpenRouter, JSON files
 ├── interfaces/cli/  the command-line scripts (an api/ will sit next to it)
 ├── config.py        settings from the environment and .env
@@ -118,6 +118,9 @@ poetry run python startup_interviews_rag/interfaces/cli/prepare.py "https://www.
 # Step 2: LLM segmentation of one episode (or of every prepared one, without an id)
 poetry run python startup_interviews_rag/interfaces/cli/segment.py yOLw6ncCJwY [--provider openrouter] [--model ...] [--force]
 
+# Steps 4-6: validated segmentation -> chunks ready to embed (every segmented episode, without an id)
+poetry run python startup_interviews_rag/interfaces/cli/chunk.py yOLw6ncCJwY
+
 # Transcript -> readable Markdown script
 poetry run python startup_interviews_rag/interfaces/cli/script.py output/yOLw6ncCJwY.json --timestamps
 ```
@@ -138,6 +141,13 @@ The transcript is a flat list of speaker turns:
 
 `segment.py` caches its result in `segments/<id>.json`, keyed by model and prompt
 version, so a rerun does not call the LLM again.
+
+`chunk.py` writes `chunks/<id>.json`: one chunk per non-filler unit, cut from the
+original transcript, with a text labelled by speaker and one without labels (both with
+the glossary's name fixes), start and end times, a link to that minute of the video, a
+contextual header and links to the neighbouring chunks. It makes no LLM calls and is
+regenerated on every run. Episodes whose segmentation fell back to the deterministic
+pipeline, or no longer validates against `llm_input/`, are skipped.
 
 `script.py` turns a transcript into Markdown, one line per turn
 (`--names SPEAKER_00=Jordi,SPEAKER_01=Bernat` for real names, `--table` for a table).

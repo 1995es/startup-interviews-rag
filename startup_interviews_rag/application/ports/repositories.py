@@ -54,3 +54,20 @@ class SegmentationRepository(ABC):
 
     @abstractmethod
     def save(self, video_id: str, record: dict) -> str: ...
+
+    @abstractmethod
+    def list_ids(self) -> list[str]: ...
+
+
+class ChunkRepository(ABC):
+    """Chunks of one episode, ready to embed (chunks/<id>.json)."""
+
+    @abstractmethod
+    def get(self, video_id: str) -> dict | None: ...
+
+    @abstractmethod
+    def save(self, video_id: str, document: dict) -> str: ...
+
+    @abstractmethod
+    def delete(self, video_id: str) -> None:
+        """Does nothing when there is nothing stored."""

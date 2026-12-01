@@ -27,6 +27,7 @@ class Settings:
     meta_dir: Path = Path("meta")
     llm_input_dir: Path = Path("llm_input")
     segments_dir: Path = Path("segments")
+    chunks_dir: Path = Path("chunks")
 
     @classmethod
     def from_env(cls) -> Self:

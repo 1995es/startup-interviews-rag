@@ -22,7 +22,8 @@ PROMPT_VERSION = "seg-2"
 
 # These are data, not code: they end up in the Qdrant payload, in Spanish.
 UNIT_TYPES = ["anecdota", "consejo", "opinion", "dato", "relleno"]
-ROLES = ["anfitrión", "invitado", "otro"]
+GUEST = "invitado"
+ROLES = ["anfitrión", GUEST, "otro"]
 
 SYSTEM_PROMPT = """\
 You are the segmenter of a retrieval (RAG) system over Itnig's podcasts and \

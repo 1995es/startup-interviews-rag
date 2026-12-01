@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from startup_interviews_rag.application.ports.repositories import (
+    ChunkRepository,
     LLMInputRepository,
     MetadataRepository,
     SegmentationRepository,
@@ -112,3 +113,20 @@ class JsonSegmentationRepository(SegmentationRepository):
 
     def save(self, video_id: str, record: dict) -> str:
         return _write_json(self._dir / f"{video_id}.json", record)
+
+    def list_ids(self) -> list[str]:
+        return sorted(p.stem for p in self._dir.glob("*.json"))
+
+
+class JsonChunkRepository(ChunkRepository):
+    def __init__(self, directory: Path) -> None:
+        self._dir = directory
+
+    def get(self, video_id: str) -> dict | None:
+        return _read_json(self._dir / f"{video_id}.json")
+
+    def save(self, video_id: str, document: dict) -> str:
+        return _write_json(self._dir / f"{video_id}.json", document)
+
+    def delete(self, video_id: str) -> None:
+        (self._dir / f"{video_id}.json").unlink(missing_ok=True)

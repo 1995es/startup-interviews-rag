@@ -1,6 +1,7 @@
 import pytest
 
 from startup_interviews_rag import container
+from startup_interviews_rag.application.use_cases.build_chunks import BuildChunks
 from startup_interviews_rag.config import ConfigError, Settings
 from startup_interviews_rag.infrastructure.llm.anthropic_provider import AnthropicProvider
 from startup_interviews_rag.infrastructure.llm.openrouter_provider import OpenRouterProvider
@@ -43,3 +44,17 @@ def test_prepare_llm_input_does_not_load_whisperx_until_needed(monkeypatch):
     monkeypatch.delitem(sys.modules, module, raising=False)  # other tests import it
     container.prepare_llm_input(Settings())
     assert module not in sys.modules
+
+
+def test_build_chunks_loads_no_llm_sdk_nor_whisperx(monkeypatch):
+    import sys
+
+    modules = [
+        "startup_interviews_rag.infrastructure.llm.anthropic_provider",
+        "startup_interviews_rag.infrastructure.llm.openrouter_provider",
+        "startup_interviews_rag.infrastructure.transcription.whisperx_recognizer",
+    ]
+    for module in modules:
+        monkeypatch.delitem(sys.modules, module, raising=False)  # other tests import them
+    assert isinstance(container.build_chunks(Settings()), BuildChunks)
+    assert not [m for m in modules if m in sys.modules]

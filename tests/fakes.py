@@ -12,6 +12,7 @@ from startup_interviews_rag.application.ports.llm import (
 )
 from startup_interviews_rag.application.ports.metadata import VideoMetadataSource
 from startup_interviews_rag.application.ports.repositories import (
+    ChunkRepository,
     LLMInputRepository,
     MetadataRepository,
     SegmentationRepository,
@@ -91,6 +92,24 @@ class MemorySegmentationRepository(SegmentationRepository):
     def save(self, video_id: str, record: dict) -> str:
         self.items[video_id] = record
         return f"memory://{video_id}"
+
+    def list_ids(self) -> list[str]:
+        return sorted(self.items)
+
+
+class MemoryChunkRepository(ChunkRepository):
+    def __init__(self) -> None:
+        self.items: dict[str, dict] = {}
+
+    def get(self, video_id: str) -> dict | None:
+        return self.items.get(video_id)
+
+    def save(self, video_id: str, document: dict) -> str:
+        self.items[video_id] = document
+        return f"memory://{video_id}"
+
+    def delete(self, video_id: str) -> None:
+        self.items.pop(video_id, None)
 
 
 class FakeMetadataSource(VideoMetadataSource):

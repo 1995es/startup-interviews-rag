@@ -8,12 +8,14 @@ factories, so building one use case does not load the others' stacks.
 
 from startup_interviews_rag.application.ports.llm import LLMProvider
 from startup_interviews_rag.application.ports.transcription import SpeechRecognizer
+from startup_interviews_rag.application.use_cases.build_chunks import BuildChunks
 from startup_interviews_rag.application.use_cases.prepare_llm_input import PrepareLLMInput
 from startup_interviews_rag.application.use_cases.render_script import RenderScript
 from startup_interviews_rag.application.use_cases.segment_episode import SegmentEpisode
 from startup_interviews_rag.config import ConfigError, Settings
 from startup_interviews_rag.infrastructure.persistence.json_repositories import (
     FileLLMInputRepository,
+    JsonChunkRepository,
     JsonMetadataRepository,
     JsonSegmentationRepository,
     JsonTranscriptRepository,
@@ -90,4 +92,12 @@ def segment_episode(settings: Settings) -> SegmentEpisode:
         llm=build_llm(settings),
         llm_inputs=FileLLMInputRepository(settings.llm_input_dir),
         segments=JsonSegmentationRepository(settings.segments_dir),
+    )
+
+
+def build_chunks(settings: Settings) -> BuildChunks:
+    return BuildChunks(
+        llm_inputs=FileLLMInputRepository(settings.llm_input_dir),
+        segments=JsonSegmentationRepository(settings.segments_dir),
+        chunks=JsonChunkRepository(settings.chunks_dir),
     )

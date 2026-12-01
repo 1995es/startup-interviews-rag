@@ -12,9 +12,10 @@ work in progress, so code and docs should read well to an outside reviewer.
 
 **Current phase: ingestion.** Done: transcription with diarization (`prepare.py`),
 numbered LLM input (step 1 of `docs/llm-ingestion.md`), LLM segmentation (step 2,
-`segment.py`) and its validation with one retry (step 3, also `segment.py`). Next:
-chunk building, timestamps and contextual headers (steps 4–6). Later: BGE-M3 embeddings, Qdrant (`docker-compose.yml` is ready),
-retrieval, an API and the web frontend. Keep the Roadmap table in `README.md` and the
+`segment.py`), its validation with one retry (step 3, also `segment.py`) and chunk
+building with timestamps and contextual headers (steps 4–6, `chunk.py`). Next: BGE-M3
+embeddings and Qdrant (steps 7–8, `docker-compose.yml` is ready). Later: retrieval, an
+API and the web frontend. Keep the Roadmap table in `README.md` and the
 Status table in `docs/llm-ingestion.md` in sync when a step lands.
 
 The code is a package, `startup_interviews_rag/`, with a **hexagonal (ports and adapters)
@@ -25,7 +26,7 @@ startup_interviews_rag/
 ├── domain/          pure logic: no I/O, no third-party dependencies
 ├── application/
 │   ├── ports/       abstract classes the use cases need
-│   └── use_cases/   PrepareLLMInput, SegmentEpisode, RenderScript
+│   └── use_cases/   PrepareLLMInput, SegmentEpisode, BuildChunks, RenderScript
 ├── infrastructure/  driven adapters: WhisperX, yt-dlp, Anthropic, OpenRouter, JSON
 ├── interfaces/
 │   └── cli/         driving adapters (api/ later)
@@ -39,7 +40,7 @@ implements the `application` ports. Neither `domain` nor `application` imports
 case from `container` and never import `infrastructure` themselves. Injection is by
 constructor, by hand, with no framework.
 
-The three scripts live in `startup_interviews_rag/interfaces/cli/`. There are no installed commands
+The four scripts live in `startup_interviews_rag/interfaces/cli/`. There are no installed commands
 (`[project.scripts]`): they run by path, `poetry run python
 startup_interviews_rag/interfaces/cli/<script>.py`. The `startup_interviews_rag.*` imports resolve because
 `poetry install` installs the package itself into the venv in editable mode.
@@ -65,6 +66,17 @@ startup_interviews_rag/interfaces/cli/<script>.py`. The `startup_interviews_rag.
   "deterministic"` and its `validation_errors`, without further LLM calls. The
   deterministic pipeline it falls back to is not implemented yet
   (`docs/deterministic-ingestion.md`).
+- `chunk.py`: steps 4–6, deterministic, no LLM. `segments/<id>.json` +
+  `llm_input/<id>.json` → `chunks/<id>.json`: one chunk per non-filler unit, cut from
+  the original IDs (`domain/chunks.py`), with `text_display` (`Name (Company): …` per
+  speaker run), `text_embed` (no labels), the glossary applied to both (whole words,
+  case-insensitive, single pass), `start`/`end` (sentence IDs interpolated by character
+  offset within their turn), a YouTube link 3 s early, a language-neutral `header` and
+  `prev_id`/`next_id` that skip filler. Chunk IDs are `uuid5` under the fixed
+  `CHUNK_NAMESPACE`: do not change it, step 8 uses them as Qdrant point IDs. No cache:
+  every run regenerates. The segmentation is re-validated before cutting; fallback
+  (`segmenter: "deterministic"`) or no-longer-valid episodes are skipped and lose any
+  earlier `chunks/<id>.json`.
 
 Transcription runs **in the same process** as `prepare.py`. There used to be a separate
 `transcribe.py` that `prepare.py` launched as a child process to isolate the
@@ -97,8 +109,9 @@ switching provider segments again. To add a provider: an adapter in
 
 `transcripts/` is the only output folder that **is** versioned: the transcripts of ten
 Itnig videos (annotated `.md` + flat `.json`) plus their index. It is regenerated with
-the normal pipeline; `audio/`, `output/`, `meta/`, `llm_input/` and `segments/` stay
-ignored. Not to be confused with `Settings.transcripts_dir`, which is `output/`.
+the normal pipeline; `audio/`, `output/`, `meta/`, `llm_input/`, `segments/` and
+`chunks/` stay ignored. Not to be confused with `Settings.transcripts_dir`, which is
+`output/`.
 
 `notebooks/h1_diarization_check.ipynb` is a **standalone** Colab notebook (it does not
 clone the repo) to test hypothesis H1: compare pyannote's overlapping diarization with
@@ -136,6 +149,9 @@ no wheels for 3.13.
 # LLM ingestion (steps 1 and 2). Step 1 also writes output/<id>.json
 poetry run python startup_interviews_rag/interfaces/cli/prepare.py "https://www.youtube.com/watch?v=..." --language es --min-speakers 2
 poetry run python startup_interviews_rag/interfaces/cli/segment.py <id> [--provider openrouter] [--model ...] [--force]
+
+# Steps 4-6: segments/<id>.json -> chunks/<id>.json (no id: every segmented episode)
+poetry run python startup_interviews_rag/interfaces/cli/chunk.py <id>
 
 # output/<id>.json -> Markdown script
 poetry run python startup_interviews_rag/interfaces/cli/script.py output/<id>.json --timestamps
@@ -237,5 +253,5 @@ should never abort for lack of diarization.
   cp1252.
 - Code passes `ruff format` and `ruff check` (100-column lines; rules E, W, F, I, B,
   UP, SIM). Run both, plus `pytest`, before calling a change done.
-- Generated files (`audio/`, `output/`, `meta/`, `llm_input/`, `segments/`) are not
-  source: they can be regenerated and must not be edited by hand.
+- Generated files (`audio/`, `output/`, `meta/`, `llm_input/`, `segments/`, `chunks/`)
+  are not source: they can be regenerated and must not be edited by hand.

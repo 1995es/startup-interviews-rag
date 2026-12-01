@@ -14,9 +14,9 @@ validation, that episode falls back to the deterministic pipeline
 | 1 | Prepare the input | ✅ Implemented: `prepare.py`, `PrepareLLMInput` |
 | 2 | Call the LLM | ✅ Implemented: `segment.py`, `SegmentEpisode` |
 | 3 | Validate the response | ✅ Implemented: `validate_segmentation`, retry in `SegmentEpisode` (the fallback is only marked) |
-| 4 | Build the chunks | ⏳ Planned |
-| 5 | Timestamps | ⏳ Planned |
-| 6 | Contextual header | ⏳ Planned |
+| 4 | Build the chunks | ✅ Implemented: `chunk.py`, `BuildChunks`, `domain/chunks.py` |
+| 5 | Timestamps | ✅ Implemented: `domain/chunks.py` |
+| 6 | Contextual header | ✅ Implemented: `domain/chunks.py` |
 | 7 | Embeddings | ⏳ Planned |
 | 8 | Load into Qdrant | ⏳ Planned (`docker-compose.yml` runs Qdrant locally) |
 | 9 | Normalize tags | 💡 Future, only when a feature needs it |
@@ -44,7 +44,8 @@ flowchart TD
     F -->|ok| G["4. Build chunks<br/>cut original text by IDs<br/>names, glossary, drop filler"]
     G --> H["5. Timestamps<br/>start of first ID + interpolation"]
     H --> I["6. Contextual header<br/>who + episode + summary"]
-    I --> J["7. BGE-M3 embeddings<br/>dense_text · dense_summary<br/>questions · sparse"]
+    I --> CH[("chunks/{id}.json")]
+    CH --> J["7. BGE-M3 embeddings<br/>dense_text · dense_summary<br/>questions · sparse"]
     FB --> J
     J --> K[("8. Qdrant<br/>itnig_chunks")]
     S -.-> N["9. Future: normalize tags<br/>raw_tags → tag_map.yaml"]
@@ -161,10 +162,45 @@ tagged `segmenter: "deterministic"` in the payload.
 - Two texts are produced per chunk:
   - `text_display`, with a name on each turn (`Octavi Uyà (Nautal): …`). This is what
     the answering LLM receives.
-  - `text_embed`, without speaker labels and with the `glossary` applied. This is what
-    gets embedded.
+  - `text_embed`, without speaker labels. This is what gets embedded.
+- The `glossary` is applied to both texts, so the answering LLM also sees correctly
+  spelled names.
 - Neighbouring units are linked with `prev_id` and `next_id`, to widen the context at
   query time (*small-to-big* retrieval).
+
+**As implemented** (`domain/chunks.py`, `BuildChunks`, `chunk.py`):
+
+- Steps 4–6 run as one deterministic command, `chunk.py`, which writes
+  `chunks/{id}.json`: the segmentation's provenance (`provider`, `model`,
+  `prompt_version`), the episode (title, date, URL, `episode_summary`) and the list of
+  chunks. Each chunk carries `id`, `from`, `to`, the unit metadata (`unit_type`, `title`,
+  `summary`, `raw_tags`, `questions`), `start`, `end`, `url`, `speakers`, `header`,
+  `text_display`, `text_embed`, `word_count`, `prev_id` and `next_id`. There is no cache:
+  the step is cheap, so every run regenerates the file.
+- Before cutting, the segmentation is validated again against the current
+  `llm_input/{id}.json`, because cutting relies on valid, contiguous, ordered ranges.
+  Records marked `segmenter: "deterministic"` are skipped without validating them, and
+  so are records that no longer validate (for example after `prepare.py --force`
+  renumbered the turns). A skipped episode also loses any `chunks/{id}.json` from an
+  earlier run, so step 7 never reads stale chunks. Records written before step 3, with
+  no `segmenter` field, are chunked if they validate.
+- `text_display` joins consecutive IDs of the same speaker into one line,
+  `Name (Company): text`, falling back to `Name: text` without a company and to the
+  diarization label (`SPEAKER_00: text`) without a name. `text_embed` has the same lines
+  without labels. Joining by speaker rather than by turn keeps a unit that starts
+  mid-monologue (`t017.s1`–`t017.s15`) on one line.
+- The glossary matches whole words, ignoring case, longest entry first and in a single
+  pass. Plain substring replacement would break real data: "Autal" is inside "Nautal"
+  and "IES" inside "IESE". A replacement is never rewritten by another entry, and
+  entries with an empty `wrong` or with `wrong == right` are ignored. Titles, summaries
+  and questions are left alone: the LLM already writes them with the corrected names.
+- `speakers` lists the speakers present in the chunk with their share of its words
+  (counted on the original text, rounded to 2 decimals), highest first.
+- `prev_id` and `next_id` point to the nearest non-filler chunk, since filler never
+  reaches Qdrant; the first and last chunks have `null` on that side.
+- The chunk `id` is `uuid5(CHUNK_NAMESPACE, "<video_id>/<from_id>")`, with a fixed
+  namespace defined in `domain/chunks.py`, so step 8 can use it directly as the Qdrant
+  point ID. Changing the namespace or that string would change every stored ID.
 
 ### 5. Compute the timestamps
 
@@ -173,6 +209,13 @@ tagged `segmenter: "deterministic"` in the payload.
   ±10–20 s error).
 - `end` is the end of the last ID.
 - The link is built as `&t=<start − 3>s`.
+
+**As implemented:** a whole turn keeps its own `start` and `end`. A sentence ID only
+knows its turn's times, so both its start and its end are interpolated by character
+offset within the turn; a unit ending at `t017.s7` does not run to the end of the turn.
+A missing time stays `null`, and then the link has no `t` parameter. The link is the
+video's `webpage_url` (or `https://www.youtube.com/watch?v=<id>`) with
+`&t=<max(0, floor(start) − 3)>s`.
 
 ### 6. Add the contextual header
 
@@ -191,6 +234,24 @@ own sailboat as the first boat."*)
 
 This way the embedding "knows" who is speaking and what the fragment is about, even
 when the text only says "yes, it was the first one, I moved it to another listing".
+
+**As implemented**, the header has no connector words, so it carries no fixed language
+into the Spanish text it is embedded with, and it uses only fields the step 2 schema
+returns (there is no "fundador de…" or company description):
+
+```
+Octavi Uyà (Nautal) · «Alquiler de barcos con Octavi Uyà de Nautal - Podcast 121» (2020)
+Para arrancar la oferta del marketplace, Octavi puso su propio velero en Nautal.
+```
+
+(*"Octavi Uyà (Nautal) · 'Boat rental with Octavi Uyà from Nautal - Podcast 121'
+(2020). To kick-start the marketplace's supply, Octavi listed his own sailboat on
+Nautal."*)
+
+The first line names the chunk's guests (role `invitado`, *guest*) by share; with no
+named guest, the named speaker with the most words; with nobody named, it starts with
+the episode. Missing parts (title, date) are left out. The header is stored as its own
+field, `header`, and step 7 prepends it to `text_embed`.
 
 ### 7. Compute the embeddings (several representations per unit)
 
