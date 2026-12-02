@@ -4,7 +4,7 @@ artefact ended up, for logging."""
 from abc import ABC, abstractmethod
 
 from startup_interviews_rag.domain.errors import StartupInterviewsRagError
-from startup_interviews_rag.domain.numbering import LLMInput
+from startup_interviews_rag.domain.numbering import NumberedTranscript
 from startup_interviews_rag.domain.transcript import Turn
 from startup_interviews_rag.domain.video import VideoMeta
 
@@ -14,13 +14,16 @@ class StorageError(StartupInterviewsRagError):
 
 
 class TranscriptRepository(ABC):
-    """Speaker turns of one video (output/<id>.json)."""
+    """Speaker turns of one video (transcripts/<id>.json)."""
 
     @abstractmethod
     def get(self, key: str) -> list[Turn] | None: ...
 
     @abstractmethod
     def save(self, key: str, turns: list[Turn]) -> str: ...
+
+    @abstractmethod
+    def list_ids(self) -> list[str]: ...
 
 
 class MetadataRepository(ABC):
@@ -33,17 +36,12 @@ class MetadataRepository(ABC):
     def save(self, meta: VideoMeta) -> str: ...
 
 
-class LLMInputRepository(ABC):
-    """Numbered transcript for the segmenter (llm_input/<id>.txt + .json)."""
+class NumberedTranscriptRepository(ABC):
+    """Numbered transcript, written for inspection: the prompt as sent
+    (numbered_transcripts/<id>.txt) and every ID with its text (.json)."""
 
     @abstractmethod
-    def get(self, video_id: str) -> LLMInput | None: ...
-
-    @abstractmethod
-    def save(self, llm_input: LLMInput) -> str: ...
-
-    @abstractmethod
-    def list_ids(self) -> list[str]: ...
+    def save(self, numbered: NumberedTranscript) -> str: ...
 
 
 class SegmentationRepository(ABC):
@@ -54,9 +52,6 @@ class SegmentationRepository(ABC):
 
     @abstractmethod
     def save(self, video_id: str, record: dict) -> str: ...
-
-    @abstractmethod
-    def list_ids(self) -> list[str]: ...
 
 
 class ChunkRepository(ABC):

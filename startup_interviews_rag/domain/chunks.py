@@ -1,5 +1,5 @@
-"""Chunk building (steps 4-6 of docs/llm-ingestion.md): a validated
-segmentation plus the numbered input it was made from -> the chunks that get
+"""Chunk building (steps 2.4-2.6 of docs/llm-ingestion.md): a validated
+segmentation plus the numbered transcript it was made from -> the chunks that get
 embedded. Deterministic, with no LLM calls.
 
 Each non-filler unit becomes one chunk, cut from the original IDs:
@@ -23,7 +23,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from itertools import groupby
 
-from startup_interviews_rag.domain.numbering import IdUnit, LLMInput
+from startup_interviews_rag.domain.numbering import IdUnit, NumberedTranscript
 from startup_interviews_rag.domain.segmentation import GUEST
 from startup_interviews_rag.domain.validation import FILLER
 from startup_interviews_rag.domain.video import VideoMeta
@@ -79,21 +79,21 @@ class Chunk:
         return {"id": data.pop("id"), "from": data.pop("from_id"), "to": data.pop("to_id"), **data}
 
 
-def chunk_episode(llm_input: LLMInput, response: dict) -> list[Chunk]:
+def chunk_episode(numbered: NumberedTranscript, response: dict) -> list[Chunk]:
     """One chunk per non-filler unit, in transcript order, each linked to
     its non-filler neighbours (filler never reaches the index, so a link to
     it would dangle)."""
-    position = {u.id: i for i, u in enumerate(llm_input.units)}
+    position = {u.id: i for i, u in enumerate(numbered.units)}
     speakers = {s["label"]: s for s in response["speakers"]}
     fix = glossary_fixer(response["glossary"])
-    times = id_times(llm_input.units)
+    times = id_times(numbered.units)
 
     chunks = []
     for unit in response["units"]:
         if unit["type"] == FILLER:
             continue
-        ids = llm_input.units[position[unit["from"]] : position[unit["to"]] + 1]
-        chunks.append(_chunk(llm_input, unit, ids, speakers, fix, times))
+        ids = numbered.units[position[unit["from"]] : position[unit["to"]] + 1]
+        chunks.append(_chunk(numbered, unit, ids, speakers, fix, times))
 
     return [
         replace(
@@ -106,7 +106,7 @@ def chunk_episode(llm_input: LLMInput, response: dict) -> list[Chunk]:
 
 
 def _chunk(
-    llm_input: LLMInput,
+    numbered: NumberedTranscript,
     unit: dict,
     ids: list[IdUnit],
     speakers: dict[str, dict],
@@ -123,7 +123,7 @@ def _chunk(
     names = {s.label: s.display_name for s in chunk_speakers}
     start, end = times[ids[0].id][0], times[ids[-1].id][1]
     return Chunk(
-        id=chunk_id(llm_input.video_id, unit["from"]),
+        id=chunk_id(numbered.video_id, unit["from"]),
         from_id=unit["from"],
         to_id=unit["to"],
         unit_type=unit["type"],
@@ -133,9 +133,9 @@ def _chunk(
         questions=unit["questions"],
         start=start,
         end=end,
-        url=video_link(llm_input.meta, llm_input.video_id, start),
+        url=video_link(numbered.meta, numbered.video_id, start),
         speakers=chunk_speakers,
-        header=chunk_header(chunk_speakers, llm_input.meta, unit["summary"]),
+        header=chunk_header(chunk_speakers, numbered.meta, unit["summary"]),
         text_display="\n".join(f"{names[label]}: {fix(text)}" for label, text in runs),
         text_embed="\n".join(fix(text) for _, text in runs),
         word_count=sum(len(text.split()) for _, text in runs),

@@ -1,14 +1,12 @@
-import pytest
-
-from fakes import MemoryChunkRepository, MemoryLLMInputRepository, MemorySegmentationRepository
-from startup_interviews_rag.application.ports.repositories import StorageError
+from fakes import MemoryChunkRepository
 from startup_interviews_rag.application.use_cases.build_chunks import BuildChunks
-from startup_interviews_rag.domain.numbering import build_llm_input
+from startup_interviews_rag.application.use_cases.segment_episode import Segmentation
+from startup_interviews_rag.domain.numbering import number_transcript
 from startup_interviews_rag.domain.transcript import Turn
 from startup_interviews_rag.domain.video import VideoMeta
 
 WORDS = " ".join(["palabra"] * 50) + "."
-LLM_INPUT = build_llm_input(
+NUMBERED = number_transcript(
     VideoMeta(id="vid", title="Episodio", published="2020-01-07"),
     [
         Turn("Hola.", "SPEAKER_00", 0, 1),
@@ -47,23 +45,19 @@ RECORD = {
     "provider": "fake",
     "model": "fake-model",
     "prompt_version": "seg-2",
-    "segmenter": "llm",
     "response": RESPONSE,
+    "validation_errors": [],
 }
 
 
-def make(record: dict | None = RECORD, llm_input=LLM_INPUT):
-    segments = MemorySegmentationRepository()
-    if record is not None:
-        segments.save("vid", record)
-    llm_inputs = MemoryLLMInputRepository(*([llm_input] if llm_input else []))
+def make():
     chunks = MemoryChunkRepository()
-    return BuildChunks(llm_inputs, segments, chunks), chunks
+    return BuildChunks(chunks), chunks
 
 
 def test_saves_one_chunk_per_non_filler_unit():
     use_case, chunks = make()
-    result = use_case.execute("vid")
+    result = use_case.execute(Segmentation(NUMBERED, RECORD))
     assert (result.status, result.chunks) == ("chunked", 1)
 
     document = chunks.items["vid"]
@@ -84,43 +78,10 @@ def test_saves_one_chunk_per_non_filler_unit():
     assert chunk["header"] == "Luis (Acme) · «Episodio» (2020)\nResumen."
 
 
-def test_records_written_before_validation_existed_are_chunked():
-    record = {k: v for k, v in RECORD.items() if k != "segmenter"}
-    use_case, chunks = make(record)
-    assert use_case.execute("vid").status == "chunked"
-    assert "vid" in chunks.items
-
-
-def test_a_fallback_segmentation_is_skipped_and_loses_its_old_chunks():
-    use_case, chunks = make({**RECORD, "segmenter": "deterministic"})
+def test_a_segmentation_with_validation_errors_is_not_cut_and_loses_its_old_chunks():
+    errors = ["not covered by any unit: t001"]
+    use_case, chunks = make()
     chunks.save("vid", {"chunks": ["stale"]})
-    result = use_case.execute("vid")
-    assert (result.status, result.chunks) == ("fallback", 0)
+    result = use_case.execute(Segmentation(NUMBERED, {**RECORD, "validation_errors": errors}))
+    assert (result.status, result.errors) == ("invalid", errors)
     assert "vid" not in chunks.items
-
-
-def test_a_segmentation_that_no_longer_validates_is_skipped_and_loses_its_old_chunks():
-    response = {**RESPONSE, "units": [unit("t002", "t003", "anecdota")]}
-    use_case, chunks = make({**RECORD, "response": response})
-    chunks.save("vid", {"chunks": ["stale"]})
-    result = use_case.execute("vid")
-    assert result.status == "invalid"
-    assert result.errors == ["not covered by any unit: t001"]
-    assert "vid" not in chunks.items
-
-
-def test_episodes_are_the_segmented_ones():
-    use_case, _ = make()
-    assert use_case.episodes() == ["vid"]
-
-
-def test_an_unknown_episode_raises():
-    use_case, _ = make(record=None)
-    with pytest.raises(StorageError, match="no segmentation"):
-        use_case.execute("vid")
-
-
-def test_a_segmented_episode_without_its_numbered_input_raises():
-    use_case, _ = make(llm_input=None)
-    with pytest.raises(StorageError, match="no LLM input"):
-        use_case.execute("vid")

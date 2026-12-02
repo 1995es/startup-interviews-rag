@@ -4,7 +4,7 @@ build_turns with several --min-words values, and prints where the turns
 differ from the baseline. It chooses the default without rerunning
 transcription or diarization, so it runs locally without a GPU:
 
-    poetry run python notebooks/min_words_diff.py output/yOLw6ncCJwY.overlapping.segments.json
+    poetry run python notebooks/min_words_diff.py transcripts/yOLw6ncCJwY.overlapping.segments.json
     poetry run python notebooks/min_words_diff.py <segments.json> --baseline 4 --candidates 2 3
 """
 

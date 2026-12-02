@@ -1,4 +1,4 @@
-"""Episode segmentation by an LLM (step 2 of docs/llm-ingestion.md): the
+"""Episode segmentation by an LLM (step 2.2 of docs/llm-ingestion.md): the
 prompt, the response schema and the retry feedback. Provider-neutral: the
 LLM call itself goes through the `LLMProvider` port.
 
@@ -11,8 +11,8 @@ The LLM returns only IDs and metadata, never transcript text:
     episode_summary  3-5 sentences
 
 There is no closed taxonomy: raw_tags are free text. Mapping them to
-canonical tags is a later, separate step (step 9) that does not require
-segmenting again.
+canonical tags is a later, separate step of the indexing (docs/indexing.md)
+that does not require segmenting again.
 """
 
 import json
@@ -124,7 +124,7 @@ def output_schema(labels: list[str]) -> dict:
     """JSON schema of the response. Unit types and speaker labels are enums
     so the model cannot step outside them; raw_tags are free by design; IDs
     are not enums either (they would be thousands of values) and are checked
-    in step 3."""
+    in step 2.3."""
     speaker = {
         "type": "object",
         "properties": {
@@ -171,7 +171,7 @@ def output_schema(labels: list[str]) -> dict:
 
 def retry_feedback(errors: list[str], previous: dict | None) -> str:
     """Tail appended after the transcript on the single validation retry
-    (step 3), so the transcript prefix stays cacheable."""
+    (step 2.3), so the transcript prefix stays cacheable."""
     lines = ["Your previous response failed validation for these reasons:", ""]
     lines += [f"- {e}" for e in errors]
     if previous is not None:

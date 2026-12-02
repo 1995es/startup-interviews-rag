@@ -8,7 +8,7 @@ from startup_interviews_rag.domain.chunks import (
     id_times,
     video_link,
 )
-from startup_interviews_rag.domain.numbering import IdUnit, LLMInput
+from startup_interviews_rag.domain.numbering import IdUnit, NumberedTranscript
 from startup_interviews_rag.domain.video import VideoMeta
 
 META = VideoMeta(
@@ -28,8 +28,10 @@ def turn(id_: str, speaker: str, text: str, start: float | None = 0.0, end=None)
     return IdUnit(id_, id_.split(".")[0], speaker, start, end if end is not None else start, text)
 
 
-def make_input(*units: IdUnit, video_id: str = "vid", meta: VideoMeta = META) -> LLMInput:
-    return LLMInput(video_id=video_id, meta=meta, prompt="", units=list(units))
+def make_numbered(
+    *units: IdUnit, video_id: str = "vid", meta: VideoMeta = META
+) -> NumberedTranscript:
+    return NumberedTranscript(video_id=video_id, meta=meta, prompt="", units=list(units))
 
 
 def unit(from_id: str, to_id: str, type_: str = "anecdota") -> dict:
@@ -53,15 +55,15 @@ def response(*units: dict, glossary: list[dict] | None = None) -> dict:
     }
 
 
-# Step 4: cutting, texts, glossary, speakers, IDs and links
+# Step 2.4: cutting, texts, glossary, speakers, IDs and links
 
 
 def test_each_speaker_run_gets_its_own_labelled_line():
-    llm_input = make_input(
+    numbered = make_numbered(
         turn("t001", "SPEAKER_01", "Puse mi propio velero."),
         turn("t002", "SPEAKER_02", "¿Y funcionó?"),
     )
-    [chunk] = chunk_episode(llm_input, response(unit("t001", "t002")))
+    [chunk] = chunk_episode(numbered, response(unit("t001", "t002")))
     assert chunk.text_display == (
         "Octavi Uyà (Nautal): Puse mi propio velero.\nBernat Farrero (Itnig): ¿Y funcionó?"
     )
@@ -73,38 +75,40 @@ def test_each_speaker_run_gets_its_own_labelled_line():
 
 
 def test_a_unit_inside_a_split_turn_takes_exactly_its_sentences_on_one_line():
-    llm_input = make_input(
+    numbered = make_numbered(
         turn("t001", "SPEAKER_02", "Cuéntanos."),
         *(turn(f"t002.s{k}", "SPEAKER_01", f"Frase {k}.") for k in range(1, 6)),
     )
     units = (unit("t001", "t002.s1"), unit("t002.s2", "t002.s4"), unit("t002.s5", "t002.s5"))
-    chunk = chunk_episode(llm_input, response(*units))[1]
+    chunk = chunk_episode(numbered, response(*units))[1]
     assert chunk.text_display == "Octavi Uyà (Nautal): Frase 2. Frase 3. Frase 4."
     assert chunk.text_embed == "Frase 2. Frase 3. Frase 4."
 
 
 def test_filler_is_dropped_and_neighbours_skip_it():
-    llm_input = make_input(*(turn(f"t00{i}", "SPEAKER_01", f"Texto {i}.") for i in range(1, 4)))
+    numbered = make_numbered(*(turn(f"t00{i}", "SPEAKER_01", f"Texto {i}.") for i in range(1, 4)))
     units = (unit("t001", "t001"), unit("t002", "t002", "relleno"), unit("t003", "t003", "consejo"))
-    first, second = chunk_episode(llm_input, response(*units))
+    first, second = chunk_episode(numbered, response(*units))
     assert (first.from_id, second.from_id) == ("t001", "t003")
     assert first.prev_id is None and first.next_id == second.id
     assert second.prev_id == first.id and second.next_id is None
 
 
 def test_only_filler_gives_no_chunks():
-    llm_input = make_input(turn("t001", "SPEAKER_00", "Hola."), turn("t002", "SPEAKER_01", "Hola."))
+    numbered = make_numbered(
+        turn("t001", "SPEAKER_00", "Hola."), turn("t002", "SPEAKER_01", "Hola.")
+    )
     units = (unit("t001", "t001", "relleno"), unit("t002", "t002", "relleno"))
-    assert chunk_episode(llm_input, response(*units)) == []
+    assert chunk_episode(numbered, response(*units)) == []
 
 
 def test_ids_are_deterministic_and_depend_on_the_video():
     units = (turn("t001", "SPEAKER_01", "Uno."), turn("t002", "SPEAKER_01", "Dos."))
     seg = response(unit("t001", "t001"), unit("t002", "t002"))
-    ids = [c.id for c in chunk_episode(make_input(*units), seg)]
-    assert ids == [c.id for c in chunk_episode(make_input(*units), seg)]
+    ids = [c.id for c in chunk_episode(make_numbered(*units), seg)]
+    assert ids == [c.id for c in chunk_episode(make_numbered(*units), seg)]
     assert len(set(ids)) == 2
-    other = chunk_episode(make_input(*units, video_id="other"), seg)
+    other = chunk_episode(make_numbered(*units, video_id="other"), seg)
     assert other[0].id != ids[0]
 
 
@@ -144,25 +148,25 @@ def test_empty_or_identity_glossary_entries_change_nothing(entry):
 
 
 def test_glossary_applies_to_both_texts():
-    llm_input = make_input(turn("t001", "SPEAKER_01", "Monté Autal."))
+    numbered = make_numbered(turn("t001", "SPEAKER_01", "Monté Autal."))
     glossary = [{"wrong": "Autal", "right": "Nautal"}]
-    [chunk] = chunk_episode(llm_input, response(unit("t001", "t001"), glossary=glossary))
+    [chunk] = chunk_episode(numbered, response(unit("t001", "t001"), glossary=glossary))
     assert chunk.text_display == "Octavi Uyà (Nautal): Monté Nautal."
     assert chunk.text_embed == "Monté Nautal."
 
 
 def test_a_speaker_without_name_is_labelled_by_diarization_label():
-    llm_input = make_input(turn("t001", "SPEAKER_00", "Patrocina este episodio."))
-    [chunk] = chunk_episode(llm_input, response(unit("t001", "t001")))
+    numbered = make_numbered(turn("t001", "SPEAKER_00", "Patrocina este episodio."))
+    [chunk] = chunk_episode(numbered, response(unit("t001", "t001")))
     assert chunk.text_display == "SPEAKER_00: Patrocina este episodio."
 
 
 def test_speaker_shares_are_word_fractions_highest_first():
-    llm_input = make_input(
+    numbered = make_numbered(
         turn("t001", "SPEAKER_02", " ".join(["pregunta"] * 10)),
         turn("t002", "SPEAKER_01", " ".join(["respuesta"] * 30)),
     )
-    [chunk] = chunk_episode(llm_input, response(unit("t001", "t002")))
+    [chunk] = chunk_episode(numbered, response(unit("t001", "t002")))
     assert chunk.speakers == [
         ChunkSpeaker("SPEAKER_01", "Octavi Uyà", "invitado", "Nautal", 0.75),
         ChunkSpeaker("SPEAKER_02", "Bernat Farrero", "anfitrión", "Itnig", 0.25),
@@ -170,21 +174,21 @@ def test_speaker_shares_are_word_fractions_highest_first():
 
 
 def test_to_dict_uses_the_segmentation_field_names():
-    llm_input = make_input(turn("t001", "SPEAKER_01", "Uno."))
-    [chunk] = chunk_episode(llm_input, response(unit("t001", "t001")))
+    numbered = make_numbered(turn("t001", "SPEAKER_01", "Uno."))
+    [chunk] = chunk_episode(numbered, response(unit("t001", "t001")))
     data = chunk.to_dict()
     assert list(data)[:3] == ["id", "from", "to"]
     assert data["speakers"][0]["share"] == 1.0
 
 
-# Step 5: timestamps and links
+# Step 2.5: timestamps and links
 
 
 def test_whole_turns_keep_their_own_times():
-    llm_input = make_input(
+    numbered = make_numbered(
         *(turn(f"t00{i}", "SPEAKER_01", f"Texto {i}.", 10.0 * i, 10.0 * i + 8) for i in (3, 4, 5))
     )
-    [chunk] = chunk_episode(llm_input, response(unit("t003", "t005")))
+    [chunk] = chunk_episode(numbered, response(unit("t003", "t005")))
     assert (chunk.start, chunk.end) == (30.0, 58.0)
 
 
@@ -204,8 +208,8 @@ def test_a_turn_without_duration_gives_its_sentences_the_same_time():
 
 
 def test_a_turn_without_times_gives_none():
-    llm_input = make_input(turn("t001", "SPEAKER_01", "Uno.", None))
-    [chunk] = chunk_episode(llm_input, response(unit("t001", "t001")))
+    numbered = make_numbered(turn("t001", "SPEAKER_01", "Uno.", None))
+    [chunk] = chunk_episode(numbered, response(unit("t001", "t001")))
     assert chunk.start is None and chunk.end is None
     assert chunk.url == "https://www.youtube.com/watch?v=vid"
 
@@ -222,7 +226,7 @@ def test_link_falls_back_to_the_video_id():
     )
 
 
-# Step 6: contextual header
+# Step 2.6: contextual header
 
 GUEST = ChunkSpeaker("SPEAKER_01", "Octavi Uyà", "invitado", "Nautal", 0.86)
 HOST = ChunkSpeaker("SPEAKER_02", "Bernat Farrero", "anfitrión", "Itnig", 0.14)

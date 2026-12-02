@@ -1,11 +1,13 @@
-import argparse
+"""How every command-line script runs: its `main` is wrapped in
+`cli_entrypoint`. Lives outside `interfaces/` so that `utils/` can share it
+without depending on the driving adapters."""
+
 import faulthandler
 import functools
 import logging
 import sys
 from collections.abc import Callable
 
-from startup_interviews_rag.application.ports.transcription import TranscriptionOptions
 from startup_interviews_rag.domain.errors import StartupInterviewsRagError
 
 
@@ -46,29 +48,3 @@ def cli_entrypoint(func: Callable[[], None]) -> Callable[[], None]:
             sys.exit(f"ERROR: {exc}")
 
     return wrapper
-
-
-def add_transcription_args(ap: argparse.ArgumentParser) -> None:
-    """The WhisperX flags shared by every command that transcribes."""
-    ap.add_argument(
-        "--model", default=TranscriptionOptions.model, help="Whisper model (tiny..large-v3)"
-    )
-    ap.add_argument("--language", help="language code, e.g. en (auto-detected if omitted)")
-    ap.add_argument("--min-speakers", type=int)
-    ap.add_argument("--max-speakers", type=int)
-    ap.add_argument(
-        "--min-words",
-        type=int,
-        default=TranscriptionOptions.min_words,
-        help="shorter turns are merged into their neighbour",
-    )
-
-
-def transcription_options(args: argparse.Namespace) -> TranscriptionOptions:
-    return TranscriptionOptions(
-        model=args.model,
-        language=args.language,
-        min_speakers=args.min_speakers,
-        max_speakers=args.max_speakers,
-        min_words=args.min_words,
-    )

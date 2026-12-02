@@ -23,9 +23,9 @@ class Settings:
     openrouter_api_key: str | None = None
     hf_token: str | None = None
     audio_dir: Path = Path("audio")
-    transcripts_dir: Path = Path("output")
+    transcripts_dir: Path = Path("transcripts")
     meta_dir: Path = Path("meta")
-    llm_input_dir: Path = Path("llm_input")
+    numbered_transcripts_dir: Path = Path("numbered_transcripts")
     segments_dir: Path = Path("segments")
     chunks_dir: Path = Path("chunks")
 

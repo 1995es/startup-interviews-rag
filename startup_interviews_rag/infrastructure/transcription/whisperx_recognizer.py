@@ -100,10 +100,12 @@ class WhisperXRecognizer(SpeechRecognizer):
         else:
             log.warning("HF_TOKEN not set, skipping diarization (single speaker).")
 
-        return [_segment(s) for s in result["segments"]]
+        return [to_segment(s) for s in result["segments"]]
 
 
-def _segment(seg: dict) -> TranscriptSegment:
+def to_segment(seg: dict) -> TranscriptSegment:
+    """One WhisperX segment (dict) -> TranscriptSegment. Public because the
+    Colab notebook (notebooks/h1_check.py) converts its own WhisperX output."""
     return TranscriptSegment(
         text=seg.get("text") or "",
         speaker=seg.get("speaker"),

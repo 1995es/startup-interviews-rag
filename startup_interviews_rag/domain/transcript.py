@@ -32,7 +32,7 @@ class TranscriptSegment:
 
 @dataclass(frozen=True)
 class Turn:
-    """One speaking turn: the row of output/<id>.json."""
+    """One speaking turn: the row of transcripts/<id>.json."""
 
     text: str
     speaker: str | None

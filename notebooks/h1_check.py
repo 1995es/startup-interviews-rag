@@ -4,7 +4,7 @@ Transcribes and aligns once, diarizes once, then assigns word speakers with
 both pyannote outputs (`speaker_diarization`, the one WhisperX uses, and
 `exclusive_speaker_diarization`) and prints, for the [start, end] window:
 the raw pyannote intervals, the words with their speaker and the resulting
-turns. For a wider comparison it saves to output/, per variant, the full
+turns. For a wider comparison it saves to transcripts/, per variant, the full
 turns (<id>.<variant>.json) and the segments with each word's speaker before
 turn building (<id>.<variant>.segments.json), which min_words_diff.py
 replays with other --min-words values.
@@ -27,7 +27,7 @@ from whisperx.diarize import DiarizationPipeline
 
 from startup_interviews_rag.config import Settings
 from startup_interviews_rag.domain.turns import build_turns
-from startup_interviews_rag.infrastructure.transcription.whisperx_recognizer import _segment
+from startup_interviews_rag.infrastructure.transcription.whisperx_recognizer import to_segment
 
 
 def to_df(annotation) -> pd.DataFrame:
@@ -85,7 +85,7 @@ def main() -> None:
                 print(f"  {row['start']:8.3f} - {row['end']:8.3f}  {row['speaker']}")
 
         assigned = whisperx.assign_word_speakers(df, copy.deepcopy(aligned))
-        segments = [_segment(s) for s in assigned["segments"]]
+        segments = [to_segment(s) for s in assigned["segments"]]
 
         print(f"--- {name}: words ---")
         for seg in segments:
@@ -104,7 +104,7 @@ def main() -> None:
             f"{stem}.{name}.segments.json": [asdict(s) for s in segments],
         }
         for filename, data in outputs.items():
-            out = Path("output") / filename
+            out = Path("transcripts") / filename
             out.parent.mkdir(exist_ok=True)
             out.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             print(f"  -> {out}")

@@ -13,8 +13,8 @@ from startup_interviews_rag.application.ports.llm import (
 from startup_interviews_rag.application.ports.metadata import VideoMetadataSource
 from startup_interviews_rag.application.ports.repositories import (
     ChunkRepository,
-    LLMInputRepository,
     MetadataRepository,
+    NumberedTranscriptRepository,
     SegmentationRepository,
     TranscriptRepository,
 )
@@ -22,7 +22,7 @@ from startup_interviews_rag.application.ports.transcription import (
     SpeechRecognizer,
     TranscriptionOptions,
 )
-from startup_interviews_rag.domain.numbering import LLMInput
+from startup_interviews_rag.domain.numbering import NumberedTranscript
 from startup_interviews_rag.domain.transcript import TranscriptSegment, Turn
 from startup_interviews_rag.domain.video import VideoMeta, video_id
 
@@ -67,19 +67,13 @@ class FakeLLMProvider(LLMProvider):
         )
 
 
-class MemoryLLMInputRepository(LLMInputRepository):
-    def __init__(self, *inputs: LLMInput) -> None:
-        self.items = {i.video_id: i for i in inputs}
+class MemoryNumberedTranscriptRepository(NumberedTranscriptRepository):
+    def __init__(self, *transcripts: NumberedTranscript) -> None:
+        self.items = {t.video_id: t for t in transcripts}
 
-    def get(self, video_id: str) -> LLMInput | None:
-        return self.items.get(video_id)
-
-    def save(self, llm_input: LLMInput) -> str:
-        self.items[llm_input.video_id] = llm_input
-        return f"memory://{llm_input.video_id}"
-
-    def list_ids(self) -> list[str]:
-        return sorted(self.items)
+    def save(self, numbered: NumberedTranscript) -> str:
+        self.items[numbered.video_id] = numbered
+        return f"memory://{numbered.video_id}"
 
 
 class MemorySegmentationRepository(SegmentationRepository):
@@ -92,9 +86,6 @@ class MemorySegmentationRepository(SegmentationRepository):
     def save(self, video_id: str, record: dict) -> str:
         self.items[video_id] = record
         return f"memory://{video_id}"
-
-    def list_ids(self) -> list[str]:
-        return sorted(self.items)
 
 
 class MemoryChunkRepository(ChunkRepository):
@@ -162,3 +153,6 @@ class MemoryTranscriptRepository(TranscriptRepository):
     def save(self, key: str, turns: list[Turn]) -> str:
         self.items[key] = turns
         return f"memory://{key}"
+
+    def list_ids(self) -> list[str]:
+        return sorted(self.items)

@@ -7,7 +7,11 @@ the API h1_check.py is written against); yt-dlp is left unpinned because an
 old one is what breaks YouTube downloads. numpy and opentelemetry get
 ceilings so pip does not upgrade them past what Colab's numba and
 google-adk accept, and gradio and diffusers are uninstalled because they
-need a huggingface-hub that whisperx rejects. The startup_interviews_rag package goes inside
+need a huggingface-hub that whisperx rejects. Do not add a venv or the lock:
+a venv got the kernel's MPLBACKEND without matplotlib_inline, and the lock's
+Windows versions (ctranslate2 4.5.0, nltk 3.10.3) broke Colab. NLTK's punkt_tab
+comes from GitHub, because recent NLTK refuses downloads through Colab's proxy.
+The startup_interviews_rag package goes inside
 the notebook as a base64 tar.gz, so rerun this after changing it:
 
     poetry run python notebooks/build_h1_notebook.py
@@ -253,10 +257,11 @@ def cells() -> list[dict]:
 
             Four files: per variant, the turns (`<id>.<variant>.json`) and the segments with
             each word's speaker before turns are built (`<id>.<variant>.segments.json`). Put
-            them in the repository's `output/` and replay the segments locally, without a
+            them in the repository's `transcripts/` and replay the segments locally, without a
             GPU, with other `--min-words` values:
 
-                poetry run python notebooks/min_words_diff.py output/<id>.overlapping.segments.json
+                poetry run python notebooks/min_words_diff.py \\
+                    transcripts/<id>.overlapping.segments.json
 
             If the browser asks whether to allow multiple downloads, allow it.
             """),
@@ -266,12 +271,12 @@ def cells() -> list[dict]:
             from google.colab import files
 
             for name in ("overlapping", "exclusive"):
-                path = f"output/{VIDEO_ID}.{name}.json"
+                path = f"transcripts/{VIDEO_ID}.{name}.json"
                 turns = json.loads(Path(path).read_text(encoding="utf-8"))
                 speakers = sorted({t["speaker"] for t in turns})
                 print(f"{name:12} {len(turns):4} turns  {', '.join(speakers)}")
                 files.download(path)
-                files.download(f"output/{VIDEO_ID}.{name}.segments.json")
+                files.download(f"transcripts/{VIDEO_ID}.{name}.segments.json")
             """),
         md("""
             ## How to read the results

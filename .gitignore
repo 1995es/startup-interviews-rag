@@ -17,9 +17,11 @@ __pycache__/
 # Generated files (anchored to the root: without the slash, audio/ would
 # also ignore startup_interviews_rag/infrastructure/audio/)
 /audio/
-/output/
-/output_test/
+/transcripts/
 /meta/
-/llm_input/
+/numbered_transcripts/
 /segments/
 /chunks/
+
+# Prose lint reports (Slopless)
+/.slopless/

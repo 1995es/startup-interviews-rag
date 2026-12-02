@@ -6,75 +6,26 @@ entrepreneurship. Ask *"how do I find my first customers?"* or *"how do I valida
 idea?"* and get back what the founders who were interviewed actually did, with a link
 to the exact minute of the video where they tell it.
 
-> **Status: work in progress.** The ingestion pipeline (video → transcript → LLM
-> segmentation → validation → chunks) works; embeddings, the vector store and the query
-> frontend are next. See [Roadmap](#roadmap).
+> **Status: work in progress.** Ingestion works, from a YouTube URL to chunks ready to
+> embed. Indexing, retrieval and the web frontend are not built yet.
 
 ## How it works
 
-```
-YouTube URL
-  → audio (yt-dlp, 16 kHz mono wav)
-  → transcript with word timings (WhisperX: Whisper large-v2 + forced alignment)
-  → who speaks when (pyannote diarization)
-  → speaker turns, cut per word                         output/<id>.json
-  → numbered turns and sentences for the LLM            llm_input/<id>.txt     ✅ done
-  → one LLM call per episode: thematic units, speakers,
-    summaries, tags, questions each unit answers        segments/<id>.json     ✅ done
-  → validate the segmentation, one retry with the errors                       ✅ done
-  → build chunks, timestamps, contextual headers       chunks/<id>.json       ✅ done
-  → embeddings (BGE-M3: dense + sparse + multi-vector)                         🚧 next
-  → Qdrant                                                                     ⏳ planned
-  → API + web frontend for questions                                           ⏳ planned
-```
-
-The core idea: an LLM reads each full episode **once** and returns *where to cut it*
-(only turn and sentence IDs, never text), who each speaker is and metadata for each
-unit: type (anecdote, advice, opinion, fact, filler), a summary, free topic tags such as
-*first customers* or *fundraising*, and the questions the unit answers. Chunks are
-always cut from the original transcript, so the LLM cannot alter what the interviewee
-said. The full design is in [`docs/llm-ingestion.md`](docs/llm-ingestion.md).
-
-## Roadmap
-
-| Phase | What | Status |
-|---|---|---|
-| Transcription | WhisperX + word alignment + diarization, speaker turns cut per word | ✅ Done |
-| Corpus sample | 10 random Itnig episodes transcribed (10.2 h, 104k words) in [`transcripts/`](transcripts/) | ✅ Done |
-| Ingestion, step 1 | Numbered LLM input with turn and sentence IDs | ✅ Done |
-| Ingestion, step 2 | LLM segmentation with a JSON schema, cached on disk, two providers | ✅ Done |
-| Diarization quality | Check whether pyannote's exclusive diarization fixes misattributed interjections ([notebook](notebooks/h1_diarization_check.ipynb)); closed, the pipeline keeps the current diarization | ✅ Closed |
-| Ingestion, step 3 | Deterministic validation of the segmentation, one retry with the errors, fallback marking | ✅ Done |
-| Ingestion, steps 4–6 | Chunk building, timestamps, contextual headers | ✅ Done |
-| Indexing | BGE-M3 embeddings into Qdrant (`docker-compose.yml` is ready) | ⏳ Planned |
-| Querying | Retrieval + answer generation, evaluation on a golden set | ⏳ Planned |
-| Interface | API and web frontend | ⏳ Planned |
-
-## Architecture
-
-The code is a Python package, [`startup_interviews_rag/`](startup_interviews_rag/), with a hexagonal (ports and
-adapters) architecture, so the API and the frontend can be added later without touching
-the pipeline logic:
-
-```
-startup_interviews_rag/
-├── domain/          pure logic: turn building, numbering, segmentation prompt, schema, validation, chunks
-├── application/
-│   ├── ports/       abstract classes the use cases depend on
-│   └── use_cases/   PrepareLLMInput, SegmentEpisode, BuildChunks, RenderScript
-├── infrastructure/  adapters: WhisperX, yt-dlp, Anthropic, OpenRouter, JSON files
-├── interfaces/cli/  the command-line scripts (an api/ will sit next to it)
-├── config.py        settings from the environment and .env
-└── container.py     composition root: the only module that picks adapters
-```
-
-`domain` and `application` never import third-party SDKs or infrastructure;
-dependencies are injected by hand through constructors. That is what lets the test
-suite run without network or models, using in-memory fakes of the ports.
-
-The LLM sits behind an `LLMProvider` port with two adapters, `AnthropicProvider`
-(default, `claude-opus-5-5`) and `OpenRouterProvider`. Switching provider is a matter of
-configuration, not code.
+1. **Transcribe** (`transcribe.py`). Downloads the episode's audio from YouTube,
+   transcribes it and works out who speaks when. The result is the conversation as a
+   list of speaker turns with their timings, in `transcripts/<id>.json`. More details
+   in [`docs/transcription.md`](docs/transcription.md).
+2. **Ingest** (`ingest.py`). An LLM reads the whole episode and splits it into
+   self-contained units (an anecdote, a piece of advice, an opinion), drops the small
+   talk, works out who each speaker is and fixes names the transcription got wrong.
+   Each unit gets a summary, topic tags and the questions it answers. Apart from those
+   names, its text is the founder's own words from the transcript: the LLM does not
+   paraphrase it. Each chunk links to the minute of the video where it starts and has
+   a header with who is speaking and what about. The result is `chunks/<id>.json`.
+   More details in [`docs/llm-ingestion.md`](docs/llm-ingestion.md).
+3. **Index**. BGE-M3 embeddings loaded into Qdrant. More details in
+   [`docs/indexing.md`](docs/indexing.md).
+4. **Answer questions**. Retrieval, answer generation, an API and a web frontend.
 
 ## Getting started
 
@@ -101,94 +52,36 @@ OPENROUTER_API_KEY=sk-or-...
 Diarization needs a [Hugging Face](https://huggingface.co/) token and the terms of
 [`pyannote/speaker-diarization-3.1`](https://huggingface.co/pyannote/speaker-diarization-3.1)
 accepted with the same account. Without it, the audio is still transcribed but every
-turn comes out as `SPEAKER_00`.
+turn comes out as `SPEAKER_00`. No GPU? The
+[Colab notebook](notebooks/h1_diarization_check.ipynb) runs transcription and
+diarization on a free T4.
 
-No GPU? The [Colab notebook](notebooks/h1_diarization_check.ipynb) runs the
-transcription and diarization part on a free T4.
-
-## Usage
-
-The scripts live in [`startup_interviews_rag/interfaces/cli/`](startup_interviews_rag/interfaces/cli/) and run
-by path:
+Each stage that exists has one script, run by path:
 
 ```bash
-# Step 1: URL -> metadata, transcript and numbered LLM input
-poetry run python startup_interviews_rag/interfaces/cli/prepare.py "https://www.youtube.com/watch?v=yOLw6ncCJwY" --language es --min-speakers 2
+# Stage 1. URL -> meta/<id>.json, audio/<id>.wav, transcripts/<id>.json
+poetry run python startup_interviews_rag/interfaces/cli/transcribe.py "https://www.youtube.com/watch?v=yOLw6ncCJwY" --language es --min-speakers 2
 
-# Step 2: LLM segmentation of one episode (or of every prepared one, without an id)
-poetry run python startup_interviews_rag/interfaces/cli/segment.py yOLw6ncCJwY [--provider openrouter] [--model ...] [--force]
+# Stage 2. transcripts/<id>.json -> chunks/<id>.json (without an id: every transcript)
+poetry run python startup_interviews_rag/interfaces/cli/ingest.py yOLw6ncCJwY [--provider openrouter] [--model ...] [--force]
 
-# Steps 4-6: validated segmentation -> chunks ready to embed (every segmented episode, without an id)
-poetry run python startup_interviews_rag/interfaces/cli/chunk.py yOLw6ncCJwY
-
-# Transcript -> readable Markdown script
-poetry run python startup_interviews_rag/interfaces/cli/script.py output/yOLw6ncCJwY.json --timestamps
+# Not part of the pipeline: a transcript as readable Markdown, for reviewing it by eye
+poetry run python startup_interviews_rag/utils/human_transcripts.py transcripts/yOLw6ncCJwY.json --timestamps
 ```
 
-`prepare.py` writes `meta/<id>.json` (title, date, description), `audio/<id>.wav`,
-`output/<id>.json` and `llm_input/<id>.txt`. Stored metadata and transcripts are reused
-without network or WhisperX; `--force` redoes them (the wav is always reused). Options:
-`--model` (`tiny`…`large-v3`, default `large-v2`), `--language`, `--min-speakers` /
-`--max-speakers` and `--min-words`.
-
-The transcript is a flat list of speaker turns:
-
-```json
-[
-  {"text": "para ver si me abren.", "speaker": "SPEAKER_02", "start": 3.284, "end": 4.045}
-]
-```
-
-`segment.py` caches its result in `segments/<id>.json`, keyed by model and prompt
-version, so a rerun does not call the LLM again.
-
-`chunk.py` writes `chunks/<id>.json`: one chunk per non-filler unit, cut from the
-original transcript, with a text labelled by speaker and one without labels (both with
-the glossary's name fixes), start and end times, a link to that minute of the video, a
-contextual header and links to the neighbouring chunks. It makes no LLM calls and is
-regenerated on every run. Episodes whose segmentation fell back to the deterministic
-pipeline, or no longer validates against `llm_input/`, are skipped.
-
-`script.py` turns a transcript into Markdown, one line per turn
-(`--names SPEAKER_00=Jordi,SPEAKER_01=Bernat` for real names, `--table` for a table).
-
-## Development
-
-```bash
-poetry run pytest                 # no network, no models
-poetry run ruff format .
-poetry run ruff check . --fix
-```
+Both scripts reuse what they already wrote: a stored transcript skips WhisperX and a
+stored segmentation skips the LLM. `--force` redoes them. The chunks are rebuilt on
+every run.
 
 ## Design notes
 
 **Speaker turns are cut per word, not per segment.** A Whisper segment lasts about
 20 s and often holds both a question and its answer, so grouping by segment speaker
-destroys the dialogue (643 fake turns vs. 547 real ones in the sample video).
+destroys the dialogue.
 [`domain/turns.py`](startup_interviews_rag/domain/turns.py) rebuilds turns from each word's speaker
 and applies two fixes: `smooth_runs` absorbs runs shorter than `--min-words` (diarization
 flips speaker on isolated words) and `snap_to_sentences` moves each boundary to the
 nearest sentence end within ±3 words.
-
-**Long turns are split into sentences for the LLM.** Only 10 % of the turns are longer
-than 150 words, but they hold 46 % of the words: that is where guests tell their
-stories. Giving each sentence its own ID lets the LLM cut a multi-topic monologue into
-separate units.
-
-**The LLM never writes the text that gets indexed.** It returns ID ranges and
-metadata; chunks are cut from the original transcript. The response follows a strict
-JSON schema and is cached by model and prompt version.
-
-**Graceful degradation.** If the model fails to load on the GPU it retries on CPU/int8;
-without `HF_TOKEN` it skips diarization with a warning instead of aborting.
-
-## Sample corpus
-
-[`transcripts/`](transcripts/) holds the transcripts of ten Itnig episodes picked at
-random (reproducible seed, 10.2 h of audio, 104,233 words), as Markdown scripts and flat
-JSON.
-The selection criteria and the caveats about transcription quality are in
-[`transcripts/README.md`](transcripts/README.md).
 
 ## Pinned versions
 
@@ -208,6 +101,6 @@ before upgrading them:
 ## License
 
 The code is released under the [MIT License](LICENSE). The transcripts in
-`transcripts/` are not covered by it: they come from Itnig's public videos and are
+`samples/` are not covered by it: they come from Itnig's public videos and are
 included for analysis and search purposes only; all rights to the original content
 belong to Itnig.

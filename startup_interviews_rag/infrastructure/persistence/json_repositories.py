@@ -5,13 +5,13 @@ from pathlib import Path
 
 from startup_interviews_rag.application.ports.repositories import (
     ChunkRepository,
-    LLMInputRepository,
     MetadataRepository,
+    NumberedTranscriptRepository,
     SegmentationRepository,
     StorageError,
     TranscriptRepository,
 )
-from startup_interviews_rag.domain.numbering import IdUnit, LLMInput
+from startup_interviews_rag.domain.numbering import NumberedTranscript
 from startup_interviews_rag.domain.transcript import Turn
 from startup_interviews_rag.domain.video import VideoMeta
 
@@ -32,7 +32,10 @@ def _write_json(path: Path, data) -> str:
 
 
 class JsonTranscriptRepository(TranscriptRepository):
-    """<dir>/<key>.json holding the flat list [{text, speaker, start, end}]."""
+    """<dir>/<key>.json holding the flat list [{text, speaker, start, end}].
+
+    `list_ids()` skips stems with a dot: YouTube ids never have one, and the
+    Colab notebook saves its variants next to them (<id>.<variant>.json)."""
 
     def __init__(self, directory: Path) -> None:
         self._dir = directory
@@ -44,12 +47,16 @@ class JsonTranscriptRepository(TranscriptRepository):
             return None
         if not isinstance(data, list):
             raise StorageError(
-                f"{path}: expected the list [{{text, speaker, start, end}}] written by prepare.py."
+                f"{path}: expected the list [{{text, speaker, start, end}}] "
+                "written by transcribe.py."
             )
         return [Turn.from_dict(row) for row in data]
 
     def save(self, key: str, turns: list[Turn]) -> str:
         return _write_json(self._dir / f"{key}.json", [t.to_dict() for t in turns])
+
+    def list_ids(self) -> list[str]:
+        return sorted(p.stem for p in self._dir.glob("*.json") if "." not in p.stem)
 
 
 class JsonMetadataRepository(MetadataRepository):
@@ -64,44 +71,26 @@ class JsonMetadataRepository(MetadataRepository):
         return _write_json(self._dir / f"{meta.id}.json", meta.to_dict())
 
 
-class FileLLMInputRepository(LLMInputRepository):
+class FileNumberedTranscriptRepository(NumberedTranscriptRepository):
     """<id>.txt is the prompt as sent; <id>.json has the meta and every
     cuttable ID with its original text."""
 
     def __init__(self, directory: Path) -> None:
         self._dir = directory
 
-    def get(self, video_id: str) -> LLMInput | None:
-        data = _read_json(self._dir / f"{video_id}.json")
-        if data is None:
-            return None
-        try:
-            prompt = (self._dir / f"{video_id}.txt").read_text(encoding="utf-8")
-        except FileNotFoundError:
-            return None
-        return LLMInput(
-            video_id=data["video_id"],
-            meta=VideoMeta.from_dict(data["meta"]),
-            prompt=prompt,
-            units=[IdUnit.from_dict(u) for u in data["units"]],
-        )
-
-    def save(self, llm_input: LLMInput) -> str:
+    def save(self, numbered: NumberedTranscript) -> str:
         self._dir.mkdir(parents=True, exist_ok=True)
-        txt = self._dir / f"{llm_input.video_id}.txt"
-        txt.write_text(llm_input.prompt, encoding="utf-8")
+        txt = self._dir / f"{numbered.video_id}.txt"
+        txt.write_text(numbered.prompt, encoding="utf-8")
         _write_json(
-            self._dir / f"{llm_input.video_id}.json",
+            self._dir / f"{numbered.video_id}.json",
             {
-                "video_id": llm_input.video_id,
-                "meta": llm_input.meta.to_dict(),
-                "units": [u.to_dict() for u in llm_input.units],
+                "video_id": numbered.video_id,
+                "meta": numbered.meta.to_dict(),
+                "units": [u.to_dict() for u in numbered.units],
             },
         )
         return str(txt)
-
-    def list_ids(self) -> list[str]:
-        return sorted(p.stem for p in self._dir.glob("*.txt"))
 
 
 class JsonSegmentationRepository(SegmentationRepository):
@@ -113,9 +102,6 @@ class JsonSegmentationRepository(SegmentationRepository):
 
     def save(self, video_id: str, record: dict) -> str:
         return _write_json(self._dir / f"{video_id}.json", record)
-
-    def list_ids(self) -> list[str]:
-        return sorted(p.stem for p in self._dir.glob("*.json"))
 
 
 class JsonChunkRepository(ChunkRepository):

@@ -1,4 +1,4 @@
-"""Speaker turns -> Markdown script, newspaper-interview style. Layout only:
+"""Speaker turns -> Markdown, newspaper-interview style. Layout only:
 turns arrive already cut by the transcription pipeline.
 
     `00:01:11` **SPEAKER_02** — Over 140 IQ.
@@ -13,7 +13,7 @@ UNKNOWN_SPEAKER = "SPEAKER_?"
 
 
 @dataclass(frozen=True)
-class ScriptOptions:
+class HumanTranscriptOptions:
     title: str
     timestamps: bool = False
     table: bool = False
@@ -29,7 +29,7 @@ def clean_turns(turns: list[Turn]) -> list[Turn]:
     return [t for t in cleaned if t.text]
 
 
-def render_script(turns: list[Turn], options: ScriptOptions) -> str:
+def to_markdown(turns: list[Turn], options: HumanTranscriptOptions) -> str:
     def label(spk: str) -> str:
         return options.names.get(spk, spk)
 

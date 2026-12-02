@@ -1,5 +1,5 @@
-"""Turn and sentence numbering for the segmentation LLM (step 1 of
-docs/llm-ingestion.md).
+"""Turn and sentence numbering for the segmentation LLM (step 2.1 of
+docs/llm-ingestion.md, run by SegmentEpisode).
 
     [t020 00:07:15 SPEAKER_01] Yes, yes, of course. As I said, it is fragmented...
 
@@ -12,8 +12,7 @@ Turns longer than `max_words` are split into sentences with IDs `t021.s1`,
 """
 
 import re
-from dataclasses import asdict, dataclass, fields
-from typing import Self
+from dataclasses import asdict, dataclass
 
 from startup_interviews_rag.domain.timecode import hhmmss
 from startup_interviews_rag.domain.transcript import DEFAULT_SPEAKER, Turn
@@ -30,8 +29,8 @@ DEFAULT_MAX_TURN_WORDS = 150
 @dataclass(frozen=True)
 class IdUnit:
     """A cuttable ID with its original text, speaker and turn timings: what
-    validation (step 3), chunk cutting (step 4) and timestamps (step 5) work
-    from."""
+    validation (step 2.3), chunk cutting (step 2.4) and timestamps (step 2.5)
+    work from."""
 
     id: str
     turn: str
@@ -40,17 +39,13 @@ class IdUnit:
     end: float | None
     text: str
 
-    @classmethod
-    def from_dict(cls, data: dict) -> Self:
-        return cls(**{f.name: data.get(f.name) for f in fields(cls)})
-
     def to_dict(self) -> dict:
         return asdict(self)
 
 
 @dataclass(frozen=True)
-class LLMInput:
-    """llm_input/<id>.txt (`prompt`) plus llm_input/<id>.json (the rest)."""
+class NumberedTranscript:
+    """numbered_transcripts/<id>.txt (`prompt`) plus numbered_transcripts/<id>.json (the rest)."""
 
     video_id: str
     meta: VideoMeta
@@ -116,7 +111,7 @@ def render_header(meta: VideoMeta) -> str:
     )
 
 
-def build_llm_input(meta: VideoMeta, turns: list[Turn], max_words: int) -> LLMInput:
+def number_transcript(meta: VideoMeta, turns: list[Turn], max_words: int) -> NumberedTranscript:
     lines, units = number_turns(turns, max_words)
     prompt = render_header(meta) + "\n\n# Transcript\n\n" + "\n".join(lines) + "\n"
-    return LLMInput(video_id=meta.id, meta=meta, prompt=prompt, units=units)
+    return NumberedTranscript(video_id=meta.id, meta=meta, prompt=prompt, units=units)

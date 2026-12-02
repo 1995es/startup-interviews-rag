@@ -1,4 +1,4 @@
-"""Deterministic checks on the LLM segmentation (step 3 of
+"""Deterministic checks on the LLM segmentation (step 2.3 of
 docs/llm-ingestion.md). The errors go back to the LLM on the single retry,
 so each one names the unit (1-based, in response order) and the exact IDs.
 
@@ -8,20 +8,20 @@ it): these checks cover what a schema cannot express.
 
 from itertools import pairwise
 
-from startup_interviews_rag.domain.numbering import LLMInput
+from startup_interviews_rag.domain.numbering import NumberedTranscript
 
 MIN_UNIT_WORDS = 80
 MAX_UNIT_WORDS = 600
 FILLER = "relleno"  # exempt from the size limit: it is not indexed
 
 
-def validate_segmentation(response: dict, llm_input: LLMInput) -> list[str]:
+def validate_segmentation(response: dict, numbered: NumberedTranscript) -> list[str]:
     """Returns the validation errors; an empty list means the segmentation
     can be cut into chunks."""
-    ids = [u.id for u in llm_input.units]
+    ids = [u.id for u in numbered.units]
     index = {id_: i for i, id_ in enumerate(ids)}
     split: dict[str, list[str]] = {}  # turn split into sentences -> its sentence IDs
-    for u in llm_input.units:
+    for u in numbered.units:
         if u.id != u.turn:
             split.setdefault(u.turn, []).append(u.id)
 
@@ -51,12 +51,12 @@ def validate_segmentation(response: dict, llm_input: LLMInput) -> list[str]:
 
     errors += _order_errors(spans)
     errors += _coverage_errors(spans, ids)
-    errors += _size_errors(spans, llm_input)
+    errors += _size_errors(spans, numbered)
 
     described = {s["label"] for s in response["speakers"]}
     errors += [
         f"`speakers` is missing {label}"
-        for label in llm_input.speaker_labels
+        for label in numbered.speaker_labels
         if label not in described
     ]
     return errors
@@ -89,12 +89,14 @@ def _coverage_errors(spans: list[tuple[int, int, int, dict]], ids: list[str]) ->
     return errors
 
 
-def _size_errors(spans: list[tuple[int, int, int, dict]], llm_input: LLMInput) -> list[str]:
+def _size_errors(
+    spans: list[tuple[int, int, int, dict]], numbered: NumberedTranscript
+) -> list[str]:
     errors = []
     for n, start, end, unit in spans:
         if unit["type"] == FILLER:
             continue
-        count = sum(len(u.text.split()) for u in llm_input.units[start : end + 1])
+        count = sum(len(u.text.split()) for u in numbered.units[start : end + 1])
         if not MIN_UNIT_WORDS <= count <= MAX_UNIT_WORDS:
             errors.append(
                 f"unit {n} ({unit['from']}-{unit['to']}, {unit['type']}) has {count} words; "
