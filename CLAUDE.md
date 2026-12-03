@@ -8,8 +8,8 @@ the minute in the video. The repository is public: code and docs must read well 
 outside reviewer.
 
 The pipeline has four stages: 1 Transcribe (`transcribe.py`), 2 Ingest (`ingest.py`),
-3 Index (`index.py`), 4 Answer. Stages 1 to 3 are done. Stage 4 (retrieval and
-answers) is next.
+3 Index (`index.py`), 4 Answer (the FastAPI app in `interfaces/api/` and the Next.js
+chat in `web/`). `deploy/` runs them with Docker.
 
 The code is the package `startup_interviews_rag/`, with a hexagonal (ports and
 adapters) architecture:
@@ -19,14 +19,18 @@ startup_interviews_rag/
 ├── domain/          pure logic: no I/O, no third-party dependencies
 ├── application/
 │   ├── ports/       abstract classes the use cases need
-│   └── use_cases/   TranscribeVideo, IngestEpisode, BuildChunks, IndexEpisode, ...
+│   └── use_cases/   TranscribeVideo, IngestEpisode, IndexEpisode, AnswerQuestion, ...
 ├── infrastructure/  driven adapters: WhisperX, yt-dlp, Anthropic, OpenRouter, JSON,
 │                    BGE-M3 (FlagEmbedding), Qdrant
-├── interfaces/cli/  driving adapters: transcribe.py, ingest.py, index.py (api/ later)
-├── utils/           tools outside the pipeline: human_transcripts.py, search_index.py
+├── interfaces/      driving adapters: cli/ (transcribe.py, ingest.py, index.py), api/
+├── utils/           tools outside the pipeline: human_transcripts.py, search_index.py,
+│                    evaluate_retrieval.py
 ├── config.py        Settings: environment + .env
 ├── container.py     composition root: the only place that picks adapters
 └── entrypoint.py    cli_entrypoint: logging, faulthandler, one-line errors
+web/                 the Next.js chat (TypeScript, AI SDK, Tailwind, shadcn/ui)
+deploy/              compose.yaml, Caddyfile and snapshot scripts for one machine
+evaluation/          questions.json: the retrieval evaluation set
 ```
 
 ## Where to look
@@ -39,13 +43,16 @@ startup_interviews_rag/
 | The chunk contract, stage 3, Qdrant, tag normalization | `docs/indexing.md` |
 | The point vectors and payload | `domain/indexing.py` |
 | The Qdrant collection schema | `infrastructure/vector_index/qdrant_index.py` |
+| Stage 4: rewrite, retrieval, prompt, API contract, limits, evaluation | `docs/answering.md` |
+| The answer prompts and `ANSWER_PROMPT_VERSION` | `domain/answering.py` |
+| Docker, the compose file, the snapshot of the index | `docs/deployment.md` |
+| The UI text of the web (Spanish) | `web/lib/strings.ts` |
 | The rule-based stage 2 design (not built, not used) | `docs/deterministic-ingestion.md` |
 | The segmentation prompt, schema and `PROMPT_VERSION` | `domain/segmentation.py` |
 | The adapter that a use case gets, and the LLM providers | `container.py` |
 | The behavior of one LLM provider | docstrings in `infrastructure/llm/` |
-| In-memory adapters for tests | `tests/fakes.py` |
+| In-memory adapters and shared helpers for tests | `tests/fakes.py`, `tests/ui_stream.py` |
 | The reason for a pinned dependency | comments in `pyproject.toml` |
-| The Colab notebook and its install choices | docstring of `notebooks/build_h1_notebook.py` |
 | Example transcripts (the only versioned output) | `samples/` |
 
 ## Rules
@@ -67,9 +74,21 @@ startup_interviews_rag/
   `container.build_llm()` and add its name to `LLM_PROVIDERS`.
 
 Code to imitate: `application/use_cases/build_chunks.py` with
-`tests/test_build_chunks.py` for a use case, and
-`infrastructure/llm/openrouter_provider.py` with `tests/test_llm_providers.py` for an
-adapter.
+`tests/unit/test_build_chunks.py` for a use case, and
+`infrastructure/llm/openrouter_provider.py` with `tests/unit/test_llm_providers.py` for
+an adapter.
+
+### Tests
+
+- Put a test in `tests/unit/` when it tests one module with fakes or stubs in place of
+  each external system (SDK, model, network, Qdrant, file system).
+- Put a test in `tests/integration/` when the code runs with a real dependency: the
+  file system, the Qdrant local mode, the full FastAPI app, or the real adapters of
+  `container.py`.
+- Put fakes, stubs and helpers that two or more tests use in a module in the root
+  of `tests/`, for example `tests/fakes.py`. Import them as `from fakes import ...`.
+  Do not import one test module in another.
+- Keep a stub that only one test uses in that test file.
 
 ### Do not break these
 
@@ -83,11 +102,12 @@ adapter.
   upgrade yt-dlp.
 - Do not abort the pipeline when diarization or the GPU is not available. Continue
   without diarization, or on the CPU.
-- Do not edit `notebooks/h1_diarization_check.ipynb` by hand. After any change under
-  `startup_interviews_rag/` (also a comment), run `build_h1_notebook.py`.
 - Do not edit generated files: `audio/`, `transcripts/`, `meta/`,
   `numbered_transcripts/`, `segments/`, `chunks/`.
 - Use `poetry add <package>`. Do not use `pip install`. Python is 3.11 or 3.12.
+- Add a package to the group of the stage that uses it: main for stages 2 to 4,
+  `--group transcription` for stage 1, `--group api` for the web server of stage 4.
+  The API image installs only main and api.
 - Do not add a second step numbering. Cite steps as in the README (`2.3`, `3.1`).
 
 ### Language and style
@@ -96,6 +116,9 @@ adapter.
   `--help`, errors, fixed labels, and all Markdown.
 - Use Spanish only for data: transcripts, the data values of the segmentation prompt,
   and what the LLM generates. When a doc quotes Spanish data, add an English gloss.
+- The UI text of `web/` and the error messages of the API are Spanish, because the
+  users are Spanish. Keep them in `web/lib/strings.ts` and `MESSAGES` of
+  `interfaces/api/app.py`, with English comments.
 - Use only ASCII in `print` and log output. The Windows console uses cp1252.
 - Write comments, docstrings and Markdown in ASD-STE100 (Simplified Technical
   English). `docs/transcription.md` is an example. The main rules:
@@ -114,7 +137,8 @@ adapter.
 ### Before you call a change done
 
 1. Run `poetry run ruff format .` and `poetry run ruff check . --fix`.
-2. Run `poetry run pytest`. Tests use no network and no models.
+2. Run `poetry run pytest`. Tests use no network and no models. After a change in
+   `web/`, run `npm test`, `npm run lint` and `npm run build` there.
 3. If you changed the chunking and `segments/<id>.json` exists, run `ingest.py <id>`.
    It uses the cached segmentation and makes no LLM call. Read `chunks/<id>.json`.
 4. Find the doc in `docs/` that describes the changed behavior. Update it in the same
@@ -142,16 +166,22 @@ poetry run python startup_interviews_rag/interfaces/cli/index.py <id> [--qdrant-
 # Check query on Qdrant: the best chunks for a question
 poetry run python startup_interviews_rag/utils/search_index.py "<question>" [--limit 5]
 
+# Stage 4: the API on :8000 (one worker), then the web on :3000
+poetry run uvicorn startup_interviews_rag.interfaces.api.app:create_app --factory --port 8000
+cd web && npm run dev
+
+# Retrieval evaluation: hit@k and MRR on evaluation/questions.json (no LLM)
+poetry run python startup_interviews_rag/utils/evaluate_retrieval.py [--k 8] [--kind attribution]
+
+# Everything with Docker (docs/deployment.md)
+docker compose -f deploy/compose.yaml up -d --build
+
 # transcripts/<id>.json -> human-readable Markdown
 poetry run python startup_interviews_rag/utils/human_transcripts.py transcripts/<id>.json --timestamps
 
-# Rebuild the Colab notebook
-poetry run python notebooks/build_h1_notebook.py
-
-# Where turns change with another --min-words (segments saved by the Colab notebook)
-poetry run python notebooks/min_words_diff.py transcripts/<id>.overlapping.segments.json
-
-poetry run pytest
+poetry run pytest                    # all tests
+poetry run pytest tests/unit         # only the unit tests
+poetry run pytest tests/integration  # only the integration tests
 poetry run ruff format .
 poetry run ruff check . --fix
 ```

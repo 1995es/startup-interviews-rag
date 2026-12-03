@@ -2,9 +2,11 @@
 (Anthropic, OpenRouter...) is decided in the composition root."""
 
 from abc import ABC, abstractmethod
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Literal, get_args
 
+from startup_interviews_rag.domain.answering import ChatMessage
 from startup_interviews_rag.domain.errors import StartupInterviewsRagError
 
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
@@ -26,6 +28,17 @@ class StructuredRequest:
     suffix: str | None = None  # volatile tail after the cached prefix
     effort: Effort = DEFAULT_EFFORT
     max_tokens: int = 64_000
+
+
+@dataclass(frozen=True)
+class TextRequest:
+    """A request for free text. The last message is the user's turn."""
+
+    system: str
+    messages: tuple[ChatMessage, ...]
+    effort: Effort = "low"
+    # Thinking tokens count against this limit too.
+    max_tokens: int = 8_000
 
 
 @dataclass(frozen=True)
@@ -56,7 +69,8 @@ class StructuredResponse:
 
 
 class LLMProvider(ABC):
-    """A language model that answers with JSON following a schema."""
+    """A language model that answers with JSON following a schema, or with
+    streamed text."""
 
     @property
     @abstractmethod
@@ -71,3 +85,9 @@ class LLMProvider(ABC):
     @abstractmethod
     def generate_structured(self, request: StructuredRequest) -> StructuredResponse:
         """One call. Raises LLMError on any failure."""
+
+    @abstractmethod
+    def stream_text(self, request: TextRequest) -> Iterator[str]:
+        """One call. Yields the text deltas in order. Raises LLMError on any
+        failure, also after some deltas. Closing the iterator early closes
+        the connection, so the model stops writing."""

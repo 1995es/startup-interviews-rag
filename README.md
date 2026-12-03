@@ -6,9 +6,8 @@ entrepreneurship. Ask *"how do I find my first customers?"* or *"how do I valida
 idea?"* and get back what the founders who were interviewed actually did, with a link
 to the exact minute of the video where they tell it.
 
-> **Status: work in progress.** Ingestion and indexing work, from a YouTube URL to
-> chunks that are searchable in Qdrant. Retrieval, answers and the web frontend are not
-> built yet.
+> **Status: work in progress.** The four stages work, from a YouTube URL to a web chat
+> that answers with citations. One of the ten selected episodes is indexed.
 
 ## How it works
 
@@ -30,7 +29,13 @@ to the exact minute of the video where they tell it.
    collection, searchable by meaning and by exact terms such as company names. A rerun
    replaces the points of the episode. More details in
    [`docs/indexing.md`](docs/indexing.md).
-4. **Answer questions**. Retrieval, answer generation, an API and a web frontend.
+4. **Answer** (the API and `web/`). A follow-up question is first rewritten as a
+   standalone query. BGE-M3 and Qdrant find the best 8 chunks. An LLM writes a short
+   answer from those chunks only, and cites each statement with a number. The API
+   streams the sources, then the text. In the web chat, a click on a number opens the
+   video at the start of the chunk, and a selected passage can go to X or LinkedIn
+   with its source. More details in [`docs/answering.md`](docs/answering.md) and
+   [`docs/deployment.md`](docs/deployment.md).
 
 ## Getting started
 
@@ -40,28 +45,44 @@ An NVIDIA GPU is recommended; without one the pipeline falls back to CPU/int8, w
 much slower.
 
 ```bash
-poetry install
+poetry install          # every group: the development setup
 cp .env.template .env   # fill in the keys you need
 docker compose up -d    # Qdrant on localhost:6333, for stage 3
 ```
+
+The stages can run on different machines. The dependencies are in groups, so each
+machine installs only what its stages need:
+
+| Machine | Command | Groups |
+|---|---|---|
+| Development | `poetry install` | all |
+| Stage 1, with an NVIDIA GPU | `poetry install --without api,dev` | main, transcription |
+| Stages 2 and 3 | `poetry install --only main` | main |
+| Stage 4, the API | `poetry install --only main,api` (in the `Dockerfile`) | main, api |
+
+`main` holds stages 2 to 4: the LLM SDKs, BGE-M3 and the Qdrant client.
+`transcription` holds stage 1 (WhisperX), and `api` holds the web server. Stage 3 and
+stage 4 must use the same BGE-M3, so the two machines use the same `poetry.lock`.
 
 `.env` holds:
 
 ```bash
 HF_TOKEN=hf_...                  # optional: speaker diarization
-LLM_PROVIDER=anthropic           # anthropic (default) | openrouter
+LLM_PROVIDER=anthropic           # anthropic (default) | openrouter | offline (no key, stage 4 only)
 LLM_MODEL=                       # optional: defaults to the provider's model
 ANTHROPIC_API_KEY=sk-ant-...     # only the chosen provider's key is required
 OPENROUTER_API_KEY=sk-or-...
 QDRANT_URL=                      # optional: defaults to http://localhost:6333
+ANSWER_MODEL=                    # optional: the model of the answers (stage 4)
 ```
+
+`.env.template` lists the other settings of stage 4: the limits of the API.
 
 Diarization needs a [Hugging Face](https://huggingface.co/) token and the terms of
 [`pyannote/speaker-diarization-3.1`](https://huggingface.co/pyannote/speaker-diarization-3.1)
 accepted with the same account. Without it, the audio is still transcribed but every
-turn comes out as `SPEAKER_00`. No GPU? The
-[Colab notebook](notebooks/h1_diarization_check.ipynb) runs transcription and
-diarization on a free T4.
+turn comes out as `SPEAKER_00`. Without a GPU, stage 1 runs on the CPU, but much more
+slowly.
 
 Each stage that exists has one script, run by path:
 
@@ -75,6 +96,13 @@ poetry run python startup_interviews_rag/interfaces/cli/ingest.py yOLw6ncCJwY [-
 # Stage 3. chunks/<id>.json -> points in Qdrant (without an id: every chunks file)
 poetry run python startup_interviews_rag/interfaces/cli/index.py yOLw6ncCJwY
 
+# Stage 4. The API on localhost:8000, then the web app on localhost:3000 (Node.js 22+)
+poetry run uvicorn startup_interviews_rag.interfaces.api.app:create_app --factory --port 8000
+cd web && npm install && npm run dev
+
+# Not part of the pipeline: hit@k and MRR of the retrieval on evaluation/questions.json
+poetry run python startup_interviews_rag/utils/evaluate_retrieval.py
+
 # Not part of the pipeline: a transcript as readable Markdown, for reviewing it by eye
 poetry run python startup_interviews_rag/utils/human_transcripts.py transcripts/yOLw6ncCJwY.json --timestamps
 
@@ -87,6 +115,9 @@ The first two scripts reuse what they already wrote: a stored transcript skips W
 and a stored segmentation skips the LLM. `--force` redoes them. The chunks are rebuilt
 on every run. `index.py` computes the vectors again on every run. Its first run
 downloads the BGE-M3 model (about 2.3 GB) to the Hugging Face cache.
+
+To run the API, the web app and Qdrant together with Docker, on a VPS or on the local
+computer, see [`docs/deployment.md`](docs/deployment.md).
 
 ## Design notes
 

@@ -1,0 +1,14 @@
+# HTTPS for SITE_DOMAIN (a certificate from Let's Encrypt). With
+# SITE_DOMAIN=http://localhost, Caddy serves plain HTTP for a local check.
+{$SITE_DOMAIN} {
+	# The answer is a stream of events: no compression, no buffer.
+	handle /api/* {
+		reverse_proxy api:8000 {
+			flush_interval -1
+		}
+	}
+	handle {
+		encode zstd gzip
+		reverse_proxy web:3000
+	}
+}

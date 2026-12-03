@@ -8,7 +8,75 @@ license-files = ["LICENSE"]
 readme = "README.md"
 # ctranslate2 4.5.0 only ships wheels up to cp312.
 requires-python = ">=3.11,<3.13"
+# The dependencies are in three parts, one for each machine (README, "Install"):
+# - main (this list): stages 2 to 4, ingest, index and answer. Every machine.
+# - transcription: stage 1, WhisperX. The machine with the GPU.
+# - api: stage 4, the web server. The VPS (Dockerfile).
+# `poetry install` installs all of them, for development.
 dependencies = [
+    # Pinned here (whisperx asks for ~=2.8.0) so the Windows build can be
+    # forced to the CUDA wheels, and Linux to the CPU wheels (see below).
+    "torch (==2.8.0)",
+    # LLM providers behind the LLMProvider port (step 2.2 of docs/llm-ingestion.md)
+    "anthropic (>=1.11.0)",
+    "python-dotenv",
+    # OpenRouter adapter (OpenAI-compatible API)
+    "openai (>=3.24.0,<4.0.0)",
+    # Stage 3 (docs/indexing.md): BGE-M3 dense and sparse vectors in one pass.
+    # FlagEmbedding accepts the pinned torch 2.8.0; adding it moved no pin.
+    # Stage 4 embeds the questions with the same model, so it stays in main.
+    "flagembedding (>=1.4.2,<2.0.0)",
+    # Supports the Qdrant server one minor version older (v1.19.1 in
+    # docker-compose.yml). Tests use its local mode, QdrantClient(":memory:").
+    "qdrant-client (>=1.20,<2.0)",
+]
+
+
+[tool.poetry]
+packages = [{ include = "startup_interviews_rag" }]
+
+# On Windows the CUDA build is mandatory: plain torch==2.8.0 lets the installer
+# pick the +cpu wheel and torch.cuda.is_available() turns False. torch 2.13
+# fails to import there (WinError 1114 loading c10.dll), hence the exact pin.
+# Windows (the GPU machine of stage 1) gets the CUDA wheels. Linux (the API
+# image) gets the CPU wheels: the PyPI wheels bring about 4.5 GB of CUDA
+# libraries that a CPU server does not use. macOS gets the PyPI wheels.
+[tool.poetry.dependencies]
+torch = [
+    { version = "2.8.0+cu126", source = "pytorch-cu126", markers = "platform_system == 'Windows'" },
+    { version = "2.8.0+cpu", source = "pytorch-cpu", markers = "platform_system == 'Linux'" },
+    { version = "2.8.0", source = "PyPI", markers = "platform_system == 'Darwin'" },
+]
+
+[tool.poetry.group.transcription.dependencies]
+torchaudio = [
+    { version = "2.8.0+cu126", source = "pytorch-cu126", markers = "platform_system == 'Windows'" },
+    { version = "2.8.0+cpu", source = "pytorch-cpu", markers = "platform_system == 'Linux'" },
+    { version = "2.8.0", source = "PyPI", markers = "platform_system == 'Darwin'" },
+]
+torchvision = [
+    { version = "0.23.0+cu126", source = "pytorch-cu126", markers = "platform_system == 'Windows'" },
+    { version = "0.23.0+cpu", source = "pytorch-cpu", markers = "platform_system == 'Linux'" },
+    { version = "0.23.0", source = "PyPI", markers = "platform_system == 'Darwin'" },
+]
+
+[[tool.poetry.source]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+priority = "explicit"
+
+[[tool.poetry.source]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+priority = "explicit"
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
+
+[dependency-groups]
+# Stage 1 (docs/transcription.md): download, WhisperX and diarization.
+transcription = [
     "whisperx (==3.8.6)",
     # Keep yt-dlp current: with 2026.7.4 YouTube answered 403 on *any* full
     # download (every player_client and every format string). 2026.8.19 fixed
@@ -17,58 +85,20 @@ dependencies = [
     # ctranslate2 4.8.1 (the one faster-whisper pulls in) segfaults on the
     # Windows box when loading any model, on CPU and GPU. 4.5.0 works.
     "ctranslate2 (==4.5.0)",
-    # Pinned here (whisperx asks for ~=2.8.0) so the Windows build can be
-    # forced to the CUDA wheels below.
-    "torch (==2.8.0)",
+    # Only whisperx and pyannote use them. The sources are in
+    # tool.poetry.group.transcription.dependencies.
     "torchaudio (==2.8.0)",
     "torchvision (==0.23.0)",
     # cuDNN 9 / cuBLAS 12 DLLs that CTranslate2 needs on Windows (registered
-    # at runtime by the WhisperX adapter). On Linux torch brings its own.
+    # at runtime by the WhisperX adapter). Linux runs only the API, on the CPU.
     "nvidia-cublas-cu12 (==12.6.4.1) ; platform_system == 'Windows'",
     "nvidia-cudnn-cu12 (==9.5.1.17) ; platform_system == 'Windows'",
-    # LLM providers behind the LLMProvider port (step 2.2 of docs/llm-ingestion.md)
-    "anthropic (>=1.11.0)",
-    "python-dotenv",
-    # OpenRouter adapter (OpenAI-compatible API)
-    "openai (>=3.24.0,<4.0.0)",
-    # Stage 3 (docs/indexing.md): BGE-M3 dense and sparse vectors in one pass.
-    # FlagEmbedding accepts the pinned torch 2.8.0; adding it moved no pin.
-    "flagembedding (>=1.4.2,<2.0.0)",
-    # Supports the Qdrant server one minor version older (v1.19.1 in
-    # docker-compose.yml). Tests use its local mode, QdrantClient(":memory:").
-    "qdrant-client (>=1.20,<2.0)",
 ]
-
-[tool.poetry]
-packages = [{ include = "startup_interviews_rag" }]
-
-# On Windows the CUDA build is mandatory: plain torch==2.8.0 lets the installer
-# pick the +cpu wheel and torch.cuda.is_available() turns False. torch 2.13
-# fails to import there (WinError 1114 loading c10.dll), hence the exact pin.
-[tool.poetry.dependencies]
-torch = [
-    { version = "2.8.0+cu126", source = "pytorch-cu126", markers = "platform_system == 'Windows'" },
-    { version = "2.8.0", source = "PyPI", markers = "platform_system != 'Windows'" },
+# Stage 4 (docs/answering.md): the web server of the API.
+api = [
+    "fastapi (>=0.165.0,<0.166.0)",
+    "uvicorn (>=0.55.0,<0.56.0)",
 ]
-torchaudio = [
-    { version = "2.8.0+cu126", source = "pytorch-cu126", markers = "platform_system == 'Windows'" },
-    { version = "2.8.0", source = "PyPI", markers = "platform_system != 'Windows'" },
-]
-torchvision = [
-    { version = "0.23.0+cu126", source = "pytorch-cu126", markers = "platform_system == 'Windows'" },
-    { version = "0.23.0", source = "PyPI", markers = "platform_system != 'Windows'" },
-]
-
-[[tool.poetry.source]]
-name = "pytorch-cu126"
-url = "https://download.pytorch.org/whl/cu126"
-priority = "explicit"
-
-[build-system]
-requires = ["poetry-core>=2.0.0,<3.0.0"]
-build-backend = "poetry.core.masonry.api"
-
-[dependency-groups]
 dev = [
     "pytest (>=9.1.1,<10.0.0)",
     "ruff (>=0.16.10,<0.17.0)"
@@ -88,4 +118,4 @@ extend-exclude = ["samples"]
 select = ["E", "W", "F", "I", "B", "UP", "SIM"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["startup_interviews_rag", "fakes"]
+known-first-party = ["startup_interviews_rag", "fakes", "ui_stream"]

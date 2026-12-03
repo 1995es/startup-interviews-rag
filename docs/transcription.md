@@ -79,8 +79,7 @@ WhisperX does this step in three operations:
 
 The step uses the GPU (CUDA, float16) if it is available, and the CPU (int8) if not.
 If the model does not load on the GPU, the step loads it again on the CPU. The CPU is
-much slower. The [Colab notebook](../notebooks/h1_diarization_check.ipynb) runs this
-stage on a free GPU.
+much slower.
 
 ## 1.4 Diarize
 
@@ -96,8 +95,7 @@ and continues: all turns get `SPEAKER_00`. The pipeline never stops because
 diarization is not available.
 
 pyannote also gives an exclusive diarization, with one speaker at each time.
-Hypothesis H1 compared it with the overlapping diarization in the Colab notebook. The
-pipeline keeps the overlapping diarization, which WhisperX uses by default.
+Hypothesis H1 compared it with the overlapping diarization. The pipeline keeps the overlapping diarization, which WhisperX uses by default.
 
 ## 1.5 Build the speaker turns
 
@@ -129,10 +127,6 @@ the answer. In the sample video, segments gave 643 turns, against 547 real turns
 If the segments have no words (the alignment did not occur), the step makes one turn
 for each segment. If there are no
 turns, the run stops with `TranscriptionError`.
-
-`notebooks/min_words_diff.py` shows which turns change with a different
-`--min-words`. It uses the segments that the Colab notebook saves, and it does not
-need a GPU.
 
 ## Reuse and `--force`
 

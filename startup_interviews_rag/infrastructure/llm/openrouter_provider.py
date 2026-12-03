@@ -5,7 +5,12 @@
 - `cache_control` on the prompt part enables prompt caching on providers
   that need explicit breakpoints (Anthropic models); the rest cache
   automatically or ignore it.
+- `stream_text` streams the chat completion and yields the content deltas.
+  The stream is a context manager, so closing the iterator early closes
+  the connection.
 """
+
+from collections.abc import Iterator
 
 import openai
 
@@ -14,6 +19,7 @@ from startup_interviews_rag.application.ports.llm import (
     LLMProvider,
     StructuredRequest,
     StructuredResponse,
+    TextRequest,
     TokenUsage,
 )
 from startup_interviews_rag.infrastructure.llm._common import parse_json, user_content
@@ -84,6 +90,31 @@ class OpenRouterProvider(LLMProvider):
             request_id=completion.id,
             usage=_usage(completion.usage),
         )
+
+    def stream_text(self, request: TextRequest) -> Iterator[str]:
+        finish_reason = None
+        try:
+            with self._client.chat.completions.create(
+                model=self._model,
+                max_tokens=request.max_tokens,
+                messages=[{"role": "system", "content": request.system}]
+                + [{"role": m.role, "content": m.text} for m in request.messages],
+                stream=True,
+                extra_body={"reasoning": {"effort": request.effort}},
+            ) as stream:
+                for chunk in stream:
+                    if not chunk.choices:
+                        continue
+                    choice = chunk.choices[0]
+                    if choice.delta and choice.delta.content:
+                        yield choice.delta.content
+                    finish_reason = choice.finish_reason or finish_reason
+        except openai.OpenAIError as exc:
+            raise LLMError(f"{type(exc).__name__}: {exc}") from exc
+        if finish_reason == "content_filter":
+            raise LLMError("model refusal (content_filter)")
+        if finish_reason == "length":
+            raise LLMError(f"response truncated at max_tokens={request.max_tokens}")
 
 
 def _usage(usage) -> TokenUsage:

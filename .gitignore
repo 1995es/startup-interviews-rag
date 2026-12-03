@@ -25,3 +25,7 @@ __pycache__/
 
 # Prose lint reports (Slopless)
 /.slopless/
+
+# The keys of the deployment (deploy/.env.example is the template)
+/deploy/.env
+/deploy/*.snapshot

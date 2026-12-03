@@ -1,0 +1,354 @@
+[
+  {
+    "id": "q01",
+    "question": "¿Cómo consiguió Nautal sus primeros barcos?",
+    "en": "How did Nautal get its first boats?",
+    "video_id": "yOLw6ncCJwY",
+    "second": 540,
+    "kind": "fact"
+  },
+  {
+    "id": "q02",
+    "question": "¿Cómo consigo los primeros clientes de un marketplace?",
+    "en": "How do I get the first customers of a marketplace?",
+    "video_id": "yOLw6ncCJwY",
+    "second": 550,
+    "kind": "topic"
+  },
+  {
+    "id": "q03",
+    "question": "¿Por qué Nautal pasó de particulares a empresas de chárter?",
+    "en": "Why did Nautal move from private owners to charter companies?",
+    "video_id": "yOLw6ncCJwY",
+    "second": 290,
+    "kind": "fact"
+  },
+  {
+    "id": "q04",
+    "question": "¿Qué comisión cobra Nautal a los propietarios de barcos?",
+    "en": "What commission does Nautal charge boat owners?",
+    "video_id": "yOLw6ncCJwY",
+    "second": 760,
+    "kind": "fact"
+  },
+  {
+    "id": "q05",
+    "question": "¿Cómo elijo a qué países expandir mi startup?",
+    "en": "How do I choose which countries to expand my startup to?",
+    "video_id": "yOLw6ncCJwY",
+    "second": 850,
+    "kind": "topic"
+  },
+  {
+    "id": "q06",
+    "question": "¿Cómo hago que los clientes repitan si solo compran una vez al año?",
+    "en": "How do I make customers come back if they buy once a year?",
+    "video_id": "yOLw6ncCJwY",
+    "second": 1080,
+    "kind": "topic"
+  },
+  {
+    "id": "q07",
+    "question": "¿Qué pasa si Booking o Airbnb entran en mi mercado?",
+    "en": "What happens if Booking or Airbnb enter my market?",
+    "video_id": "yOLw6ncCJwY",
+    "second": 1250,
+    "kind": "topic"
+  },
+  {
+    "id": "q08",
+    "question": "¿Cuándo hay que cancelar un experimento de negocio?",
+    "en": "When should you cancel a business experiment?",
+    "video_id": "yOLw6ncCJwY",
+    "second": 1320,
+    "kind": "topic"
+  },
+  {
+    "id": "q09",
+    "question": "¿Por qué el SEO es tan importante en un marketplace?",
+    "en": "Why is SEO so important for a marketplace?",
+    "video_id": "yOLw6ncCJwY",
+    "second": 1660,
+    "kind": "topic"
+  },
+  {
+    "id": "q10",
+    "question": "¿Cómo abro un marketplace en un país nuevo?",
+    "en": "How do I open a marketplace in a new country?",
+    "video_id": "yOLw6ncCJwY",
+    "second": 1980,
+    "kind": "topic"
+  },
+  {
+    "id": "q11",
+    "question": "¿Cómo se financió Nautal ronda a ronda?",
+    "en": "How was Nautal funded, round by round?",
+    "video_id": "yOLw6ncCJwY",
+    "second": 2110,
+    "kind": "fact"
+  },
+  {
+    "id": "q12",
+    "question": "¿A cuántos inversores presentó Octavi Uyà para cerrar una ronda?",
+    "en": "How many investors did Octavi Uyà pitch to close a round?",
+    "video_id": "yOLw6ncCJwY",
+    "second": 2380,
+    "kind": "attribution"
+  },
+  {
+    "id": "q13",
+    "question": "¿Cómo compró Nautal a un competidor en Grecia?",
+    "en": "How did Nautal buy a competitor in Greece?",
+    "video_id": "yOLw6ncCJwY",
+    "second": 2600,
+    "kind": "fact"
+  },
+  {
+    "id": "q14",
+    "question": "¿Quién dejó Deloitte para montar una startup de alquiler de barcos?",
+    "en": "Who left Deloitte to start a boat rental startup?",
+    "video_id": "yOLw6ncCJwY",
+    "second": 100,
+    "kind": "attribution"
+  },
+  {
+    "id": "q15",
+    "question": "¿Qué haría distinto el fundador de Nautal si empezara hoy?",
+    "en": "What would the founder of Nautal do differently if he started today?",
+    "video_id": "yOLw6ncCJwY",
+    "second": 2440,
+    "kind": "attribution"
+  },
+  {
+    "id": "q16",
+    "question": "¿Sirve salir en prensa para lanzar un marketplace?",
+    "en": "Does press coverage help to launch a marketplace?",
+    "video_id": "yOLw6ncCJwY",
+    "second": 2710,
+    "kind": "topic"
+  },
+  {
+    "id": "q17",
+    "question": "¿Cómo preparo el informe mensual para el consejo de administración?",
+    "en": "How do I prepare the monthly report for the board?",
+    "video_id": "yOLw6ncCJwY",
+    "second": 2300,
+    "kind": "topic"
+  },
+  {
+    "id": "q18",
+    "question": "¿Cuándo consiguió El Bulli su primera estrella Michelin?",
+    "en": "When did El Bulli get its first Michelin star?",
+    "video_id": "AO8ty6W2rzE",
+    "second": 156,
+    "kind": "fact"
+  },
+  {
+    "id": "q19",
+    "question": "¿Por qué mueren tantas pymes españolas antes de los siete años?",
+    "en": "Why do so many Spanish SMEs die before seven years?",
+    "video_id": "AO8ty6W2rzE",
+    "second": 511,
+    "kind": "topic"
+  },
+  {
+    "id": "q20",
+    "question": "¿Cómo era el modelo de negocio de El Bulli?",
+    "en": "What was the business model of El Bulli?",
+    "video_id": "AO8ty6W2rzE",
+    "second": 1328,
+    "kind": "fact"
+  },
+  {
+    "id": "q21",
+    "question": "¿Hay que hacer un plan anual en una startup o ir probando cada mes?",
+    "en": "Should a startup make a yearly plan or test things each month?",
+    "video_id": "ByUPHrcSoEA",
+    "second": 204,
+    "kind": "topic"
+  },
+  {
+    "id": "q22",
+    "question": "¿Qué es GitHub Copilot y cómo ayuda a programar?",
+    "en": "What is GitHub Copilot and how does it help to code?",
+    "video_id": "ByUPHrcSoEA",
+    "second": 1189,
+    "kind": "fact"
+  },
+  {
+    "id": "q23",
+    "question": "¿Por qué un SaaS es más eficiente cuando crece en volumen?",
+    "en": "Why is a SaaS more efficient when it grows in volume?",
+    "video_id": "ByUPHrcSoEA",
+    "second": 660,
+    "kind": "topic"
+  },
+  {
+    "id": "q24",
+    "question": "¿Quién hizo la primera compra en Rakuten España?",
+    "en": "Who made the first purchase on Rakuten Spain?",
+    "video_id": "cskcbNYFUss",
+    "second": 1762,
+    "kind": "attribution"
+  },
+  {
+    "id": "q25",
+    "question": "¿Por qué es tan difícil ganar dinero en el e-commerce?",
+    "en": "Why is it so hard to make money in e-commerce?",
+    "video_id": "cskcbNYFUss",
+    "second": 2376,
+    "kind": "topic"
+  },
+  {
+    "id": "q26",
+    "question": "¿Cómo compite Rakuten con Amazon en Japón?",
+    "en": "How does Rakuten compete with Amazon in Japan?",
+    "video_id": "cskcbNYFUss",
+    "second": 344,
+    "kind": "fact"
+  },
+  {
+    "id": "q27",
+    "question": "¿Por qué Google no sacó antes algo como ChatGPT?",
+    "en": "Why did Google not launch something like ChatGPT earlier?",
+    "video_id": "csYm72OZNuM",
+    "second": 1209,
+    "kind": "fact"
+  },
+  {
+    "id": "q28",
+    "question": "¿Qué es Temu y de dónde sale?",
+    "en": "What is Temu and where does it come from?",
+    "video_id": "csYm72OZNuM",
+    "second": 1635,
+    "kind": "fact"
+  },
+  {
+    "id": "q29",
+    "question": "¿Cómo organiza Mercadona la logística de la compra online?",
+    "en": "How does Mercadona organize the logistics of online shopping?",
+    "video_id": "csYm72OZNuM",
+    "second": 571,
+    "kind": "fact"
+  },
+  {
+    "id": "q30",
+    "question": "¿Qué herramientas de IA usan los ingenieros de Factorial para programar?",
+    "en": "Which AI tools do the engineers of Factorial use to code?",
+    "video_id": "i-ZOzESUG4U",
+    "second": 567,
+    "kind": "fact"
+  },
+  {
+    "id": "q31",
+    "question": "¿Cuál es el cuello de botella al programar con IA?",
+    "en": "What is the bottleneck when you code with AI?",
+    "video_id": "i-ZOzESUG4U",
+    "second": 2641,
+    "kind": "topic"
+  },
+  {
+    "id": "q32",
+    "question": "¿Qué es el software 2.0 de Karpathy?",
+    "en": "What is the software 2.0 of Karpathy?",
+    "video_id": "i-ZOzESUG4U",
+    "second": 3566,
+    "kind": "fact"
+  },
+  {
+    "id": "q33",
+    "question": "¿Qué pasó en la reunión con Kfund cuando tenían un ERE agendado?",
+    "en": "What happened in the meeting with Kfund when a layoff was scheduled?",
+    "video_id": "NBRsqb57UGk",
+    "second": 2500,
+    "kind": "fact"
+  },
+  {
+    "id": "q34",
+    "question": "¿Cómo medir el embudo de ventas como en performance marketing?",
+    "en": "How do you measure the sales funnel as in performance marketing?",
+    "video_id": "NBRsqb57UGk",
+    "second": 1774,
+    "kind": "topic"
+  },
+  {
+    "id": "q35",
+    "question": "¿Por qué el fundador de Fuell eligió Yumia en Rocket Internet?",
+    "en": "Why did the founder of Fuell choose Yumia at Rocket Internet?",
+    "video_id": "NBRsqb57UGk",
+    "second": 693,
+    "kind": "attribution"
+  },
+  {
+    "id": "q36",
+    "question": "¿Cómo se conocieron los fundadores de Wallbox?",
+    "en": "How did the founders of Wallbox meet?",
+    "video_id": "O86d0vLhZ8o",
+    "second": 2661,
+    "kind": "attribution"
+  },
+  {
+    "id": "q37",
+    "question": "¿Cómo era el mercado del coche eléctrico en 2015?",
+    "en": "What was the electric car market like in 2015?",
+    "video_id": "O86d0vLhZ8o",
+    "second": 2144,
+    "kind": "fact"
+  },
+  {
+    "id": "q38",
+    "question": "¿Por qué combinar hardware y software en un producto?",
+    "en": "Why combine hardware and software in one product?",
+    "video_id": "O86d0vLhZ8o",
+    "second": 2417,
+    "kind": "topic"
+  },
+  {
+    "id": "q39",
+    "question": "¿Qué publicó OpenAI sobre Elon Musk y la empresa con ánimo de lucro?",
+    "en": "What did OpenAI publish about Elon Musk and the for-profit company?",
+    "video_id": "rxpnoY6vvqg",
+    "second": 1659,
+    "kind": "fact"
+  },
+  {
+    "id": "q40",
+    "question": "¿El entrenamiento de los modelos de IA está llegando a un techo?",
+    "en": "Is the training of AI models reaching a ceiling?",
+    "video_id": "rxpnoY6vvqg",
+    "second": 2487,
+    "kind": "topic"
+  },
+  {
+    "id": "q41",
+    "question": "¿Por qué Apple va por detrás en inteligencia artificial?",
+    "en": "Why is Apple behind in artificial intelligence?",
+    "video_id": "rxpnoY6vvqg",
+    "second": 3038,
+    "kind": "topic"
+  },
+  {
+    "id": "q42",
+    "question": "¿Qué es un merchant cash advance?",
+    "en": "What is a merchant cash advance?",
+    "video_id": "T1TnElUx_Lc",
+    "second": 456,
+    "kind": "fact"
+  },
+  {
+    "id": "q43",
+    "question": "¿Quién lleva Capital Markets en Ritmo?",
+    "en": "Who runs Capital Markets at Ritmo?",
+    "video_id": "T1TnElUx_Lc",
+    "second": 2975,
+    "kind": "attribution"
+  },
+  {
+    "id": "q44",
+    "question": "¿Quiénes son los fundadores de Ritmo?",
+    "en": "Who are the founders of Ritmo?",
+    "video_id": "T1TnElUx_Lc",
+    "second": 2017,
+    "kind": "attribution"
+  }
+]

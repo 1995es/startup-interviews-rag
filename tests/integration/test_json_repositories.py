@@ -26,7 +26,7 @@ def test_transcript_round_trip_keeps_non_ascii_text(tmp_path):
     assert "¿qué tal?" in (tmp_path / "transcripts/vid.json").read_text(encoding="utf-8")
 
 
-def test_transcript_ids_skip_the_notebook_variants(tmp_path):
+def test_transcript_ids_skip_stems_with_a_dot(tmp_path):
     repo = JsonTranscriptRepository(tmp_path)
     assert repo.list_ids() == []
     repo.save("b-id", TURNS)

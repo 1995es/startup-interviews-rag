@@ -1,0 +1,7 @@
+*
+!pyproject.toml
+!poetry.lock
+!README.md
+!LICENSE
+!startup_interviews_rag/
+**/__pycache__

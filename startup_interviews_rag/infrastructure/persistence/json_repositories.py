@@ -34,8 +34,8 @@ def _write_json(path: Path, data) -> str:
 class JsonTranscriptRepository(TranscriptRepository):
     """<dir>/<key>.json holding the flat list [{text, speaker, start, end}].
 
-    `list_ids()` skips stems with a dot: YouTube ids never have one, and the
-    Colab notebook saves its variants next to them (<id>.<variant>.json)."""
+    `list_ids()` skips stems with a dot: YouTube ids never have one, and other
+    files can sit next to them (<id>.<variant>.json)."""
 
     def __init__(self, directory: Path) -> None:
         self._dir = directory

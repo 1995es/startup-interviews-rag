@@ -1,5 +1,5 @@
 """Composition root: the only place that picks concrete adapters and wires
-them into the use cases. Interfaces (CLI now, API later) ask for a use case
+them into the use cases. Interfaces (the CLI and the API) ask for a use case
 here and never import infrastructure themselves.
 
 Heavy adapters (WhisperX/torch, the LLM SDKs, BGE-M3, the Qdrant client)
@@ -7,16 +7,20 @@ are imported inside the factories, so building one use case does not load
 the others' stacks.
 """
 
+from dataclasses import replace
+
 from startup_interviews_rag.application.ports.embedding import Embedder
-from startup_interviews_rag.application.ports.llm import LLMProvider
+from startup_interviews_rag.application.ports.llm import EFFORTS, LLMProvider
 from startup_interviews_rag.application.ports.transcription import SpeechRecognizer
 from startup_interviews_rag.application.ports.vector_index import VectorIndex
+from startup_interviews_rag.application.use_cases.answer_question import AnswerQuestion
 from startup_interviews_rag.application.use_cases.build_chunks import BuildChunks
 from startup_interviews_rag.application.use_cases.index_episode import IndexEpisode
 from startup_interviews_rag.application.use_cases.ingest_episode import IngestEpisode
 from startup_interviews_rag.application.use_cases.render_human_transcript import (
     RenderHumanTranscript,
 )
+from startup_interviews_rag.application.use_cases.retrieve_sources import RetrieveSources
 from startup_interviews_rag.application.use_cases.search_chunks import SearchChunks
 from startup_interviews_rag.application.use_cases.segment_episode import SegmentEpisode
 from startup_interviews_rag.application.use_cases.transcribe_video import TranscribeVideo
@@ -29,7 +33,7 @@ from startup_interviews_rag.infrastructure.persistence.json_repositories import 
     JsonTranscriptRepository,
 )
 
-LLM_PROVIDERS = ("anthropic", "openrouter")
+LLM_PROVIDERS = ("anthropic", "openrouter", "offline")
 
 
 def _require(value: str | None, var: str) -> str:
@@ -60,6 +64,11 @@ def build_llm(settings: Settings) -> LLMProvider:
             _require(settings.openrouter_api_key, "OPENROUTER_API_KEY"),
             settings.llm_model or DEFAULT_MODEL,
         )
+    if provider == "offline":
+        # No model and no key: a list of the retrieved moments (stage 4 only).
+        from startup_interviews_rag.infrastructure.llm.offline_provider import OfflineProvider
+
+        return OfflineProvider()
     raise ConfigError(
         f"unknown LLM provider '{provider}' (expected one of: {', '.join(LLM_PROVIDERS)})."
     )
@@ -143,3 +152,22 @@ def index_episode(settings: Settings) -> IndexEpisode:
 
 def search_chunks(settings: Settings) -> SearchChunks:
     return SearchChunks(embedder=_embedder(), index=_vector_index(settings))
+
+
+def retrieve_sources(settings: Settings) -> RetrieveSources:
+    return RetrieveSources(_embedder(), _vector_index(settings), k=settings.retrieval_k)
+
+
+def answer_question(settings: Settings) -> AnswerQuestion:
+    """The LLM is the provider of LLM_PROVIDER with ANSWER_MODEL. LLM_MODEL
+    stays for the ingestion."""
+    if settings.answer_effort not in EFFORTS:
+        raise ConfigError(
+            f"unknown ANSWER_EFFORT '{settings.answer_effort}' "
+            f"(expected one of: {', '.join(EFFORTS)})."
+        )
+    return AnswerQuestion(
+        retrieve=retrieve_sources(settings),
+        llm=build_llm(replace(settings, llm_model=settings.answer_model)),
+        effort=settings.answer_effort,
+    )

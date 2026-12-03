@@ -1,5 +1,6 @@
 """In-memory adapters for the ports: what dependency injection buys in tests."""
 
+from collections.abc import Iterator
 from pathlib import Path
 
 from startup_interviews_rag.application.ports.audio import AudioSource
@@ -9,6 +10,7 @@ from startup_interviews_rag.application.ports.llm import (
     LLMProvider,
     StructuredRequest,
     StructuredResponse,
+    TextRequest,
     TokenUsage,
 )
 from startup_interviews_rag.application.ports.metadata import VideoMetadataSource
@@ -32,19 +34,28 @@ from startup_interviews_rag.domain.video import VideoMeta, video_id
 
 class FakeLLMProvider(LLMProvider):
     """Answers with `data`, or with each of a list of responses in turn
-    (the last one repeats). An exception in that list is raised on its call."""
+    (the last one repeats). An exception in that list is raised on its call.
+
+    `stream_text` yields `deltas`, then raises `stream_error` when it is set.
+    `stream_closed` turns True when the caller closes the iterator early."""
 
     def __init__(
         self,
         data: dict | list[dict | Exception] | None = None,
         model: str = "fake-model",
         error: str | None = None,
+        deltas: list[str] | None = None,
+        stream_error: Exception | None = None,
     ) -> None:
         data = data or {"speakers": [], "units": [], "glossary": [], "episode_summary": ""}
         self._responses = data if isinstance(data, list) else [data]
         self._model = model
         self._error = error
+        self._deltas = deltas if deltas is not None else ["Ho", "la"]
+        self._stream_error = stream_error
         self.requests: list[StructuredRequest] = []
+        self.text_requests: list[TextRequest] = []
+        self.stream_closed = False
 
     @property
     def name(self) -> str:
@@ -68,6 +79,16 @@ class FakeLLMProvider(LLMProvider):
             request_id="req_1",
             usage=TokenUsage(100, 20, 5, 0),
         )
+
+    def stream_text(self, request: TextRequest) -> Iterator[str]:
+        self.text_requests.append(request)
+        try:
+            yield from self._deltas
+        except GeneratorExit:
+            self.stream_closed = True
+            raise
+        if self._stream_error:
+            raise self._stream_error
 
 
 class MemoryNumberedTranscriptRepository(NumberedTranscriptRepository):

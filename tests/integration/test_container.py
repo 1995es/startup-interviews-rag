@@ -73,3 +73,34 @@ def test_lazy_recognizer_builds_the_real_one_on_first_use_only():
     lazy.recognize(None, TranscriptionOptions())
     lazy.recognize(None, TranscriptionOptions())
     assert built == [1]
+
+
+def test_answer_question_uses_answer_model_and_does_not_load_flagembedding(monkeypatch):
+    import sys
+
+    for module in [m for m in sys.modules if m.split(".")[0] == "FlagEmbedding"]:
+        monkeypatch.delitem(sys.modules, module)
+    settings = Settings(
+        anthropic_api_key="a", llm_model="ingest-model", answer_model="answer-model", retrieval_k=3
+    )
+    use_case = container.answer_question(settings)
+
+    assert "FlagEmbedding" not in sys.modules
+    assert use_case._llm.model == "answer-model"
+    assert use_case._effort == "low"
+    assert use_case._retrieve._k == 3
+
+
+def test_answer_question_without_answer_model_uses_the_provider_default():
+    settings = Settings(anthropic_api_key="a", llm_model="ingest-model")
+    assert container.answer_question(settings)._llm.model == "claude-opus-5-5"
+
+
+def test_answer_question_rejects_an_unknown_effort():
+    with pytest.raises(ConfigError):
+        container.answer_question(Settings(anthropic_api_key="a", answer_effort="fast"))
+
+
+def test_offline_provider_needs_no_key():
+    llm = container.build_llm(Settings(llm_provider="offline"))
+    assert llm.name == "offline"

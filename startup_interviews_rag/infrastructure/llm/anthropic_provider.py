@@ -7,7 +7,12 @@ Model notes (claude-opus-5-5):
 - `fallbacks: "default"` is enabled: if a safety classifier declines the
   request, the API reruns it on the matching fallback model. The model that
   actually answered comes back as `served_by`.
+- `stream_text` uses the same thinking, effort and fallbacks, and yields
+  the text deltas of `text_stream`. The stop reason is known only at the
+  end, so a refusal or a truncation raises after the deltas.
 """
+
+from collections.abc import Iterator
 
 import anthropic
 
@@ -16,11 +21,13 @@ from startup_interviews_rag.application.ports.llm import (
     LLMProvider,
     StructuredRequest,
     StructuredResponse,
+    TextRequest,
     TokenUsage,
 )
 from startup_interviews_rag.infrastructure.llm._common import parse_json, user_content
 
 DEFAULT_MODEL = "claude-opus-5-5"
+FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
 
 class AnthropicProvider(LLMProvider):
@@ -50,7 +57,7 @@ class AnthropicProvider(LLMProvider):
                     "effort": request.effort,
                     "format": {"type": "json_schema", "schema": request.schema},
                 },
-                betas=["server-side-fallback-2026-07-01"],
+                betas=[FALLBACK_BETA],
                 fallbacks="default",
             ) as stream:
                 message = stream.get_final_message()
@@ -60,11 +67,7 @@ class AnthropicProvider(LLMProvider):
         except anthropic.APIError as exc:
             raise LLMError(f"{type(exc).__name__}: {exc}") from exc
 
-        if message.stop_reason == "refusal":
-            category = message.stop_details.category if message.stop_details else None
-            raise LLMError(f"model refusal (category: {category})")
-        if message.stop_reason == "max_tokens":
-            raise LLMError(f"response truncated at max_tokens={request.max_tokens}")
+        _check_stop(message, request.max_tokens)
 
         text = next((b.text for b in message.content if b.type == "text"), None)
         if text is None:
@@ -83,3 +86,30 @@ class AnthropicProvider(LLMProvider):
                 cache_creation_input_tokens=usage.cache_creation_input_tokens or 0,
             ),
         )
+
+    def stream_text(self, request: TextRequest) -> Iterator[str]:
+        try:
+            with self._client.beta.messages.stream(
+                model=self._model,
+                max_tokens=request.max_tokens,
+                system=request.system,
+                messages=[{"role": m.role, "content": m.text} for m in request.messages],
+                thinking={"type": "adaptive"},
+                output_config={"effort": request.effort},
+                betas=[FALLBACK_BETA],
+                fallbacks="default",
+            ) as stream:
+                yield from stream.text_stream
+                message = stream.get_final_message()
+        except anthropic.APIError as exc:
+            raise LLMError(f"{type(exc).__name__}: {exc}") from exc
+        _check_stop(message, request.max_tokens)
+
+
+def _check_stop(message, max_tokens: int) -> None:
+    """A refusal or a truncation is a failure, also after streamed text."""
+    if message.stop_reason == "refusal":
+        category = message.stop_details.category if message.stop_details else None
+        raise LLMError(f"model refusal (category: {category})")
+    if message.stop_reason == "max_tokens":
+        raise LLMError(f"response truncated at max_tokens={max_tokens}")
