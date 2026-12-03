@@ -66,3 +66,6 @@ class ChunkRepository(ABC):
     @abstractmethod
     def delete(self, video_id: str) -> None:
         """Does nothing when there is nothing stored."""
+
+    @abstractmethod
+    def list_ids(self) -> list[str]: ...

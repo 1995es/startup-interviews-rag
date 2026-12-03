@@ -6,8 +6,9 @@ entrepreneurship. Ask *"how do I find my first customers?"* or *"how do I valida
 idea?"* and get back what the founders who were interviewed actually did, with a link
 to the exact minute of the video where they tell it.
 
-> **Status: work in progress.** Ingestion works, from a YouTube URL to chunks ready to
-> embed. Indexing, retrieval and the web frontend are not built yet.
+> **Status: work in progress.** Ingestion and indexing work, from a YouTube URL to
+> chunks that are searchable in Qdrant. Retrieval, answers and the web frontend are not
+> built yet.
 
 ## How it works
 
@@ -23,7 +24,11 @@ to the exact minute of the video where they tell it.
    paraphrase it. Each chunk links to the minute of the video where it starts and has
    a header with who is speaking and what about. The result is `chunks/<id>.json`.
    More details in [`docs/llm-ingestion.md`](docs/llm-ingestion.md).
-3. **Index**. BGE-M3 embeddings loaded into Qdrant. More details in
+3. **Index** (`index.py`). BGE-M3 computes the vectors of each chunk on the local
+   machine: one dense vector and one sparse vector of its header and text, and one
+   dense vector for each of its questions. The chunks become points in a local Qdrant
+   collection, searchable by meaning and by exact terms such as company names. A rerun
+   replaces the points of the episode. More details in
    [`docs/indexing.md`](docs/indexing.md).
 4. **Answer questions**. Retrieval, answer generation, an API and a web frontend.
 
@@ -37,6 +42,7 @@ much slower.
 ```bash
 poetry install
 cp .env.template .env   # fill in the keys you need
+docker compose up -d    # Qdrant on localhost:6333, for stage 3
 ```
 
 `.env` holds:
@@ -47,6 +53,7 @@ LLM_PROVIDER=anthropic           # anthropic (default) | openrouter
 LLM_MODEL=                       # optional: defaults to the provider's model
 ANTHROPIC_API_KEY=sk-ant-...     # only the chosen provider's key is required
 OPENROUTER_API_KEY=sk-or-...
+QDRANT_URL=                      # optional: defaults to http://localhost:6333
 ```
 
 Diarization needs a [Hugging Face](https://huggingface.co/) token and the terms of
@@ -65,13 +72,21 @@ poetry run python startup_interviews_rag/interfaces/cli/transcribe.py "https://w
 # Stage 2. transcripts/<id>.json -> chunks/<id>.json (without an id: every transcript)
 poetry run python startup_interviews_rag/interfaces/cli/ingest.py yOLw6ncCJwY [--provider openrouter] [--model ...] [--force]
 
+# Stage 3. chunks/<id>.json -> points in Qdrant (without an id: every chunks file)
+poetry run python startup_interviews_rag/interfaces/cli/index.py yOLw6ncCJwY
+
 # Not part of the pipeline: a transcript as readable Markdown, for reviewing it by eye
 poetry run python startup_interviews_rag/utils/human_transcripts.py transcripts/yOLw6ncCJwY.json --timestamps
+
+# Not part of the pipeline: a check query on Qdrant, to see that the load works
+# ("How do I get my first customers?")
+poetry run python startup_interviews_rag/utils/search_index.py "¿Cómo consigo mis primeros clientes?"
 ```
 
-Both scripts reuse what they already wrote: a stored transcript skips WhisperX and a
-stored segmentation skips the LLM. `--force` redoes them. The chunks are rebuilt on
-every run.
+The first two scripts reuse what they already wrote: a stored transcript skips WhisperX
+and a stored segmentation skips the LLM. `--force` redoes them. The chunks are rebuilt
+on every run. `index.py` computes the vectors again on every run. Its first run
+downloads the BGE-M3 model (about 2.3 GB) to the Hugging Face cache.
 
 ## Design notes
 

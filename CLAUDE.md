@@ -8,7 +8,8 @@ the minute in the video. The repository is public: code and docs must read well 
 outside reviewer.
 
 The pipeline has four stages: 1 Transcribe (`transcribe.py`), 2 Ingest (`ingest.py`),
-3 Index, 4 Answer. Stages 1 and 2 are done. Stage 3 (BGE-M3 and Qdrant) is next.
+3 Index (`index.py`), 4 Answer. Stages 1 to 3 are done. Stage 4 (retrieval and
+answers) is next.
 
 The code is the package `startup_interviews_rag/`, with a hexagonal (ports and
 adapters) architecture:
@@ -18,10 +19,11 @@ startup_interviews_rag/
 ├── domain/          pure logic: no I/O, no third-party dependencies
 ├── application/
 │   ├── ports/       abstract classes the use cases need
-│   └── use_cases/   TranscribeVideo, IngestEpisode, SegmentEpisode, BuildChunks, ...
-├── infrastructure/  driven adapters: WhisperX, yt-dlp, Anthropic, OpenRouter, JSON
-├── interfaces/cli/  driving adapters: transcribe.py, ingest.py (api/ later)
-├── utils/           tools outside the pipeline: human_transcripts.py
+│   └── use_cases/   TranscribeVideo, IngestEpisode, BuildChunks, IndexEpisode, ...
+├── infrastructure/  driven adapters: WhisperX, yt-dlp, Anthropic, OpenRouter, JSON,
+│                    BGE-M3 (FlagEmbedding), Qdrant
+├── interfaces/cli/  driving adapters: transcribe.py, ingest.py, index.py (api/ later)
+├── utils/           tools outside the pipeline: human_transcripts.py, search_index.py
 ├── config.py        Settings: environment + .env
 ├── container.py     composition root: the only place that picks adapters
 └── entrypoint.py    cli_entrypoint: logging, faulthandler, one-line errors
@@ -35,6 +37,8 @@ startup_interviews_rag/
 | Stage 1: URL to transcript, diarization, speaker turns | `docs/transcription.md` |
 | Stage 2: numbering, LLM call, cache key, validation, chunk fields | `docs/llm-ingestion.md` |
 | The chunk contract, stage 3, Qdrant, tag normalization | `docs/indexing.md` |
+| The point vectors and payload | `domain/indexing.py` |
+| The Qdrant collection schema | `infrastructure/vector_index/qdrant_index.py` |
 | The rule-based stage 2 design (not built, not used) | `docs/deterministic-ingestion.md` |
 | The segmentation prompt, schema and `PROMPT_VERSION` | `domain/segmentation.py` |
 | The adapter that a use case gets, and the LLM providers | `container.py` |
@@ -55,8 +59,8 @@ startup_interviews_rag/
 - Get use cases from `container` in `interfaces/` and `utils/`. Do not import
   `infrastructure` there. Do not import `interfaces` in `utils/`.
 - Inject by constructor, by hand. Do not add a DI framework.
-- Import heavy adapters (WhisperX, torch, LLM SDKs) inside the factories of
-  `container.py`, not at module top.
+- Import heavy adapters (WhisperX, torch, LLM SDKs, FlagEmbedding, qdrant-client)
+  inside the factories of `container.py`, not at module top.
 - Write a new script as a module in `interfaces/cli/`, with a `main()` decorated with
   `cli_entrypoint` and `if __name__ == "__main__"`.
 - To add an LLM provider: write an adapter in `infrastructure/llm/`, add a branch in
@@ -130,6 +134,13 @@ poetry run python startup_interviews_rag/interfaces/cli/transcribe.py "https://w
 
 # Stage 2: transcripts/<id>.json -> chunks/<id>.json (no id: every transcript)
 poetry run python startup_interviews_rag/interfaces/cli/ingest.py <id> [--provider openrouter] [--model ...] [--max-turn-words 150] [--force]
+
+# Stage 3: chunks/<id>.json -> points in Qdrant (no id: every chunks file). Qdrant first.
+docker compose up -d
+poetry run python startup_interviews_rag/interfaces/cli/index.py <id> [--qdrant-url ...]
+
+# Check query on Qdrant: the best chunks for a question
+poetry run python startup_interviews_rag/utils/search_index.py "<question>" [--limit 5]
 
 # transcripts/<id>.json -> human-readable Markdown
 poetry run python startup_interviews_rag/utils/human_transcripts.py transcripts/<id>.json --timestamps

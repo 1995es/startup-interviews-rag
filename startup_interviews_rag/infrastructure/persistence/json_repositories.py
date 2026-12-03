@@ -116,3 +116,6 @@ class JsonChunkRepository(ChunkRepository):
 
     def delete(self, video_id: str) -> None:
         (self._dir / f"{video_id}.json").unlink(missing_ok=True)
+
+    def list_ids(self) -> list[str]:
+        return sorted(p.stem for p in self._dir.glob("*.json"))

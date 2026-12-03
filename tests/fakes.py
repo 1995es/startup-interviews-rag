@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from startup_interviews_rag.application.ports.audio import AudioSource
+from startup_interviews_rag.application.ports.embedding import Embedder
 from startup_interviews_rag.application.ports.llm import (
     LLMError,
     LLMProvider,
@@ -22,6 +23,8 @@ from startup_interviews_rag.application.ports.transcription import (
     SpeechRecognizer,
     TranscriptionOptions,
 )
+from startup_interviews_rag.application.ports.vector_index import SearchHit, VectorIndex
+from startup_interviews_rag.domain.indexing import Embedding, Point, SparseVector
 from startup_interviews_rag.domain.numbering import NumberedTranscript
 from startup_interviews_rag.domain.transcript import TranscriptSegment, Turn
 from startup_interviews_rag.domain.video import VideoMeta, video_id
@@ -101,6 +104,59 @@ class MemoryChunkRepository(ChunkRepository):
 
     def delete(self, video_id: str) -> None:
         self.items.pop(video_id, None)
+
+    def list_ids(self) -> list[str]:
+        return sorted(self.items)
+
+
+class FakeEmbedder(Embedder):
+    """Deterministic vectors: the dense vector repeats the text length, and
+    the sparse vector has one entry, the text length. Records each call."""
+
+    def __init__(self, dimension: int = 4) -> None:
+        self._dimension = dimension
+        self.calls: list[list[str]] = []
+
+    @property
+    def dimension(self) -> int:
+        return self._dimension
+
+    def embed(self, texts: list[str]) -> list[Embedding]:
+        self.calls.append(list(texts))
+        return [
+            Embedding([float(len(t))] * self._dimension, SparseVector([len(t)], [1.0]))
+            for t in texts
+        ]
+
+
+class MemoryVectorIndex(VectorIndex):
+    """Points by ID; an episode is the points whose payload has its
+    `video_id`, as in Qdrant. `search` returns `hits` and records the query."""
+
+    def __init__(self, hits: list[SearchHit] | None = None) -> None:
+        self.points: dict[str, Point] = {}
+        self.ensured: list[int] = []
+        self.searches: list[tuple[Embedding, int]] = []
+        self._hits = hits or []
+
+    def ensure_collection(self, dimension: int) -> None:
+        self.ensured.append(dimension)
+
+    def replace_episode(self, video_id: str, points: list[Point]) -> None:
+        self.delete_episode(video_id)
+        self.points.update((p.id, p) for p in points)
+
+    def delete_episode(self, video_id: str) -> None:
+        self.points = {
+            id_: p for id_, p in self.points.items() if p.payload["video_id"] != video_id
+        }
+
+    def search(self, query: Embedding, limit: int) -> list[SearchHit]:
+        self.searches.append((query, limit))
+        return self._hits[:limit]
+
+    def episode(self, video_id: str) -> dict[str, Point]:
+        return {id_: p for id_, p in self.points.items() if p.payload["video_id"] == video_id}
 
 
 class FakeMetadataSource(VideoMetadataSource):

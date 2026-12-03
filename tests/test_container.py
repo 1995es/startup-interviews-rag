@@ -46,6 +46,21 @@ def test_transcribe_video_does_not_load_whisperx_until_needed(monkeypatch):
     assert module not in sys.modules
 
 
+def test_index_episode_does_not_load_flagembedding_until_needed(monkeypatch):
+    import sys
+
+    for module in [m for m in sys.modules if m.split(".")[0] == "FlagEmbedding"]:
+        monkeypatch.delitem(sys.modules, module)  # another test may import it
+    use_case = container.index_episode(Settings())
+    assert "FlagEmbedding" not in sys.modules
+    assert use_case._index._collection == "itnig_chunks"
+
+
+def test_search_chunks_uses_the_configured_qdrant():
+    use_case = container.search_chunks(Settings(qdrant_url="http://qdrant:6333"))
+    assert use_case._index._url == "http://qdrant:6333"
+
+
 def test_lazy_recognizer_builds_the_real_one_on_first_use_only():
     built = []
 

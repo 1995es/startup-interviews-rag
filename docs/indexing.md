@@ -1,16 +1,38 @@
 # Stage 3: indexing
 
-> **Status: design only, not implemented.** `docker-compose.yml` already runs Qdrant
-> locally.
+How chunks become searchable. The input is `chunks/{id}.json`. The output is one point
+for each chunk in the `itnig_chunks` collection of a local Qdrant.
 
-How chunks become searchable. The input is `chunks/{id}.json`.
+## Commands
+
+```bash
+docker compose up -d    # Qdrant on localhost:6333 (dashboard: /dashboard)
+
+# One episode; without an ID, every file in chunks/
+poetry run python startup_interviews_rag/interfaces/cli/index.py yOLw6ncCJwY
+
+# Check query: the best five chunks ("How do I get my first customers?")
+poetry run python startup_interviews_rag/utils/search_index.py "¿Cómo consigo mis primeros clientes?"
+```
+
+`QDRANT_URL` in `.env` or `--qdrant-url` changes the Qdrant address. When Qdrant is not
+reachable, `index.py` stops with one line that gives the URL, before the model loads.
+
+The first run downloads BGE-M3 from the Hugging Face Hub to the local cache (about
+2.3 GB, no token). The download skips the ONNX export and the images of the
+repository, which the model does not use. Later runs read the cache. To make sure that
+a run does not use the network, set `HF_HUB_OFFLINE=1`.
+
+The check query in `search_index.py` is not the retrieval of stage 4. It runs the three
+vectors in one Qdrant call and fuses the results with RRF, so a person can see that the
+load works.
 
 ## Diagram
 
 ```mermaid
 flowchart TD
     I["Stage 2: ingestion"] --> CH
-    CH[("chunks/{id}.json")] --> E["3.1 BGE-M3 embeddings<br/>dense_text · dense_summary<br/>questions · sparse"]
+    CH[("chunks/{id}.json")] --> E["3.1 BGE-M3 embeddings<br/>dense_text · questions · sparse"]
     E --> Q[("3.2 Qdrant<br/>itnig_chunks")]
     CH -.->|raw_tags| N["3.3 Future: normalize tags<br/>raw_tags → tag_map.yaml"]
     N -.->|canonical tags| Q
@@ -48,30 +70,55 @@ meant to be indexed.
 
 ### 3.1 Compute the embeddings (several representations per chunk)
 
-BGE-M3 computes all of them locally. It accepts up to 8,192 tokens (a 500-word chunk is
-about 700) and produces dense and sparse vectors in a single pass.
+BGE-M3 computes all of them locally, through FlagEmbedding's `BGEM3FlagModel`. It
+accepts up to 8,192 tokens (a 500-word chunk is about 700), so no chunk text is cut. It
+produces dense and sparse vectors in a single pass. The model loads on the first episode
+that has chunks. FlagEmbedding picks the device (CUDA, MPS or CPU), and uses `fp16`
+only on CUDA.
+
+The embedding input of a chunk is the `header`, a blank line, then the `text_embed`.
+For each episode, `index.py` sends every chunk input and every question in one list,
+and puts the vectors back on their chunks by position.
 
 | Vector (Qdrant) | What is embedded | What for |
 |---|---|---|
 | `dense_text` | `header` + `text_embed` | Matching the literal content |
-| `dense_summary` | `summary` | Abstract queries ("first customers") vs. concrete text ("I listed my sailboat") |
-| `questions` | each of the `questions` (multi-vector, `max_sim` comparator) | Question ↔ question similarity with the user's query |
+| `questions` | each of the `questions` (multi-vector, `max_sim` comparator) | Question ↔ question similarity with the user's query. It connects abstract queries ("first customers") to concrete text ("I listed my sailboat") |
 | `sparse` | `header` + `text_embed` | Exact terms: company names, "tablón de anuncios", "freemium" |
 
-Each episode also gets a point of its own with `type: "episode"` and
-`episode_summary`, for broad queries and to diversify results across episodes.
+There is no vector for the `summary` alone. The second line of the `header` is the
+summary, so `dense_text` and `sparse` already contain it. For abstract queries, the
+`questions` vector is a closer match. If the evaluation shows a need for a summary
+vector, add it. That change needs a new load into Qdrant, but no new ingestion.
+
+A chunk with no `questions` gets no `questions` vector. Its point has only
+`dense_text` and `sparse`, in the same collection. Qdrant accepts points that do not
+have all the named vectors of the collection.
 
 ### 3.2 Load into Qdrant
 
-- **Collection:** `itnig_chunks`, with named vectors (`dense_text`, `dense_summary`,
-  `questions` multi-vector and `sparse`).
+- **Collection:** `itnig_chunks`, with named vectors:
+  - `dense_text`: dense, 1,024 values, cosine.
+  - `questions`: dense, 1,024 values, cosine, multi-vector with the `max_sim`
+    comparator.
+  - `sparse`: sparse, with no IDF modifier, because BGE-M3 learns its own weights.
+
+  A keyword payload index on `video_id` makes the delete of an episode fast.
 - **Point ID:** the chunk `id`, as is.
 - **Payload:** the chunk fields, except `id`, `from`, `to` and `word_count`, plus three
   fields of the file: `video_id`, `episode` (without `episode_summary`) and
-  `segmentation`.
+  `segmentation`. `type: "chunk"` marks a chunk point.
+- **Replace:** `index.py` deletes all the points of the episode by `video_id`, then
+  stores the new points. A rerun gives the same state, with no duplicate and no stale
+  points. The two steps are not atomic. If the run stops between them, the episode has
+  no points until the next run.
+- **No chunks file:** when an ID has no `chunks/{id}.json`, `index.py` deletes the
+  points of the episode and reports it. A file with an empty `chunks` list also leaves
+  the episode with no points.
 
 ```json
 {
+  "type": "chunk",
   "video_id": "yOLw6ncCJwY",
   "episode": {
     "title": "Alquiler de barcos con Octavi Uyà de Nautal - Podcast 121",
@@ -145,15 +192,36 @@ sample.
 Changing the taxonomy means editing `tag_map.yaml` and reloading Qdrant. The ingestion
 does not run again.
 
-## Open decisions
+### Future: an episode point
 
-To decide when this stage is built:
+Stage 4 can add one point for each episode, with `type: "episode"` and the
+`episode_summary`, for broad queries and to show results from more episodes. Its
+vectors and its use depend on the retrieval, so stage 4 decides them. The `type` field
+of the chunk points already separates the two kinds.
 
-- **Vectors of a chunk without unit metadata.** A chunk with no `summary` and no
-  `questions` cannot have `dense_summary` or `questions` vectors. Decide if such a chunk
-  has only `dense_text` and `sparse` in the same collection, or if it goes to a
-  different collection.
-- **Old points of an episode.** A chunk `id` is stable only while the cuts of the
-  episode do not change. If the ingestion cuts an episode differently, the new chunks
-  get new IDs, and the points of the old chunks stay in Qdrant. A possible solution:
-  delete all points of the episode by `video_id` before the episode is loaded again.
+## Decisions
+
+- **A chunk without questions stays in the same collection.** Its point has only
+  `dense_text` and `sparse`. A second collection would need a second query for each
+  search, for few chunks.
+- **A rerun deletes the points of the episode first.** A chunk `id` is stable only
+  while the cuts of the episode do not change. When the ingestion cuts an episode
+  differently, the new chunks get new IDs. A plain upsert would keep the points of the
+  old chunks in Qdrant.
+- **An ID with no chunks file loses its points.** The ingestion deletes the chunks of
+  an episode whose segmentation does not validate. The index then does not serve
+  chunks that the ingestion removed. A run without IDs reads only the files that
+  exist, so it does not delete the points of an episode whose file is gone. Run
+  `index.py <id>` for that episode.
+
+## Change the collection schema
+
+`index.py` creates the collection only when it does not exist. It does not compare an
+existing collection with the schema in `infrastructure/vector_index/qdrant_index.py`.
+A wrong vector size makes the first store fail with a Qdrant error. After a change to
+the schema, delete the local collection, then index all the episodes again:
+
+```bash
+curl -X DELETE http://localhost:6333/collections/itnig_chunks
+poetry run python startup_interviews_rag/interfaces/cli/index.py
+```

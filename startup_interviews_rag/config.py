@@ -28,6 +28,8 @@ class Settings:
     numbered_transcripts_dir: Path = Path("numbered_transcripts")
     segments_dir: Path = Path("segments")
     chunks_dir: Path = Path("chunks")
+    qdrant_url: str = "http://localhost:6333"  # docker-compose.yml
+    qdrant_collection: str = "itnig_chunks"
 
     @classmethod
     def from_env(cls) -> Self:
@@ -43,4 +45,5 @@ class Settings:
             anthropic_api_key=env("ANTHROPIC_API_KEY") or None,
             openrouter_api_key=env("OPENROUTER_API_KEY") or None,
             hf_token=env("HF_TOKEN") or None,
+            qdrant_url=env("QDRANT_URL") or cls.qdrant_url,
         )

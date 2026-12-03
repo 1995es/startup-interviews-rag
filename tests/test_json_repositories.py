@@ -78,3 +78,14 @@ def test_chunks_round_trip_and_delete(tmp_path):
     repo.delete("vid")
     assert repo.get("vid") is None
     repo.delete("vid")  # nothing stored: no error
+
+
+def test_chunk_ids_are_the_file_names_in_order(tmp_path):
+    repo = JsonChunkRepository(tmp_path)
+    repo.save("b", {"chunks": []})
+    repo.save("a", {"chunks": []})
+    assert repo.list_ids() == ["a", "b"]
+
+
+def test_chunk_ids_of_a_missing_folder_are_empty(tmp_path):
+    assert JsonChunkRepository(tmp_path / "missing").list_ids() == []
